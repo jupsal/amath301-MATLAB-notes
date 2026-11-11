@@ -68,6 +68,7 @@ format:
     # hide all of them at once (see _motivation.lua).
     show-motivations: true
     filters:
+      - stepper.lua
       - _motivation.lua
       - _output-blocks.lua
       - path: _checkpoint-rows.lua

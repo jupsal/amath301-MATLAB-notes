@@ -39,9 +39,10 @@ Find what we covered in each class meeting ({{< var quarter >}}). Each row links
 | Topics covered for Coding Homework 6, Practice Quiz 6 | | | | |
 | 15 | Nov 3 | Introduction to IVPs and forward Euler|   [IVPs](calculus/ivps.qmd#sec-ivps) | [Lesson_15_Forward_Euler_Viral.m](files/Lesson_15_Forward_Euler_Viral.m) ([completed](files/Lesson_15_Forward_Euler_Viral_Completed.m)), [Lesson_15_Forward_Euler_Stiff.m](files/Lesson_15_Forward_Euler_Stiff.m) ([completed](files/Lesson_15_Forward_Euler_Stiff_Completed.m))|
 | 16 | Nov 4 & 6 | Stiff ODEs and backward Euler|   [Backward Euler](calculus/ivps.qmd#sec-backward-euler) | [Lesson_16_Backward_Euler_Stiff.m](files/Lesson_16_Backward_Euler_Stiff.m) ([completed](files/Lesson_16_Backward_Euler_Stiff_Completed.m)), [Lesson_16_Backward_Euler_Stiff_Nonlinear.m](files/Lesson_16_Backward_Euler_Stiff_Nonlinear), ([completed](files/Lesson_16_Backward_Euler_Stiff_Nonlinear_Completed))|
-| 17 | Nov 6 | ode45|   [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | |
+| 17 | Nov 6 | ode45|   [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | [Lesson_17_ode45_system.m](files/Lesson_17_ode45_system.m) ([completed](files/Lesson_17_ode45_system_Completed.m)), [Lesson_17_BZ_reaction.m](files/Lesson_17_BZ_reaction.m) ([completed](files/Lesson_17_BZ_reaction_Completed.m))|
 | Topics covered for Coding Homework 7, Practice Quiz 7 | | | | |
-| 17 & 18 | Nov 6 & 9 | ode45 and systems of ODEs| [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | |
+| 17 | Nov 6 & 10 | ode45 and systems of ODEs| [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) , [Systems of ODEs](calculus/ivps.qmd#sec-systems)| [Lesson_17_ode45_system.m](files/Lesson_17_ode45_system.m) ([completed](files/Lesson_17_ode45_system_Completed.m)), [Lesson_17_BZ_reaction.m](files/Lesson_17_BZ_reaction.m) ([completed](files/Lesson_17_BZ_reaction_Completed.m))|
+| 18 | Nov 13 | 2nd order ODEs | [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | |
 | [Exam 2 (Mon Nov 23): Lessons 11–18]{.exam} | | | | |
 
 : Class meetings, the topics covered, and links to the notes and files. {tbl-colwidths="[7,10,20,40,23]"}

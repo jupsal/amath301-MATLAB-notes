@@ -54,8 +54,11 @@ odefun = @(t, z) ode_xy(z(1), z(2))'; % z = [x, y]
 [t, z] = ode45(odefun, tspan, IC);
 
 %% Step 5: extract and plot
-x = z(:, 1); 
-y = z(:, 2); 
+% When we have a matrix (or table of data), we need to say which parts we
+% want to extract with indexing / slicing. We do that using 2 indices. For
+% example, z(2, 4) is the data in the 2nd row, 4th column.
+x = z(1:end, 1); % every row (1:end), 1st column
+y = z(1:end, 2); % every row (1:end), 2nd column
 
 figure
 plot(t, x, 'DisplayName', 'x(t) - rabbits')
@@ -66,6 +69,15 @@ xlabel("Time (years)")
 ylabel("Populations (thousands)")
 legend
 set(gca, 'fontsize', 18) %gca = "get current axis". This makes everything fontsize 18
+
+%% Aside: How can we look at only the data for 10<=t<=12?
+% We'll split it into two parts. First select the values for which t>=10
+t_10_to_12 = t(t>=10) % select the values of t such that t>=10
+x_10_to_12 = x(t>=10) % select the x values for which t>=10
+
+% Now select the values for which t<=12
+t_10_to_12 = t_10_to_12(t_10_to_12<=12)
+x_10_to_12 = x_10_to_12(t_10_to_12<=12)
 
 %% Step 6: make ode45 use a higher resolution
 % We can ask MATLAB to find the solution on a finer grid by passing a

@@ -550,7 +550,10 @@ We will stress-test forward Euler (or your `forward_euler` function) on the stif
 ## The backward Euler method {#sec-backward-euler}
 
 ::: {.motivation}
-Forward Euler fails on stiff ODEs unless $\Delta t$ is very small. With an **implicit** method, we can solve stiff ODEs with reasonable values of $\Delta t$. The only implicit method we will learn in this class is the backward Euler method.
+Forward Euler fails on stiff ODEs (such as the last example in
+@sec-stiff) unless $\Delta t$ is very small. With an **implicit**
+method, we can solve stiff ODEs with reasonable values of $\Delta t$. The only
+implicit method we will learn in this class is the backward Euler method.
 :::
 
 ### Deriving the backward Euler method {#sec-backward-euler-derivation}
@@ -577,7 +580,12 @@ Once we have found $x_2$, repeat the process for $x_3$, $x_4$, and so on: $x_{k+
 
 $$x_{k+1} = x_k + \Delta t\, f(t_{k+1}, x_{k+1}), \qquad x_1 = \alpha.$$
 
-Each step requires solving this equation for $x_{k+1}$.
+Each step requires solving this equation for $x_{k+1}$. 
+
+* If you can solve this equation *explicitly* for $x_{k+1}$, you should (see [Exercise: Solve a stiff ODE with backward Euler](#sec-ex-stiff-be) below).
+* Usually we can't solve this equation directly, so we need to use a
+ root-finding algorithm (see [Exercise: Solve a stiff *nonlinear* ODE with
+ backward Euler](#sec-ex-stiff-nonlinear) below).
 :::
 
 | | Forward Euler | Backward Euler |
@@ -673,7 +681,9 @@ If we can solve for $x_{k+1}$ ourselves, that's preferable.
 
 **Key takeaways**
 
-- Solving $x_{k+1} = x_k - 15\Delta t\, x_{k+1}$ for $x_{k+1}$ gives $x_{k+1} = \dfrac{x_k}{1 + 15\Delta t}$.
+- For this problem, we can solve the backward Euler update formula, $x_{k+1} =
+x_k - 15\Delta t\, x_{k+1}$, for $x_{k+1}$: $$x_{k+1} = \dfrac{x_k}{1 + 15\Delta
+t}$$. We can use this directly in the backward Euler code without using a root-finding algorithm at each step.
 - Every step divides by $1 + 15\Delta t > 1$, so the solution decays for *every* $\Delta t$. Backward Euler never blows up here; with a large $\Delta t$ it is just less accurate.
 - Forward Euler needs $\Delta t < 2/15$ for this ODE; backward Euler has no such limit. That's why implicit methods are the right choice for stiff ODEs.
 
@@ -838,6 +848,16 @@ y_{j+1} &= y_j + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4).
 \end{aligned}
 $$
 
+Compare this to forward Euler: $$y_{j+1} = y_j + \Delta t\ f(t_j, y_j).$$
+Instead of just one calculation, each of these calculations need to happen at
+each time step. In other words, to calculate $y_2$ from $y_1$, you must
+calculate $k_1, k_2, k_3,$ and $k_4$, then finally apply the last line of the
+formula: $$y_2 = y_1 + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4).$$ Notice
+that $k_1, k_2, k_3,$ and $k_4$ will change *each time step*. 
+
+See if you can identify each of these steps in the animation below. 
+
+
 ::: {.callout-note collapse="true"}
 ## Animation: RK4
 
@@ -988,7 +1008,13 @@ A solution of the example Lotka-Volterra model is shown below.
 
 1. Suppose a disease affects foxes, causing them to die off at a higher rate. Which model represents this?
 
-   (a) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = 0.5y + 0.2xy$ &emsp; (b) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = -2y + 0.2xy$ &emsp; (c) $\dfrac{dx}{dt} = 2x - 2xy$, $\dfrac{dy}{dt} = -0.5y + 0.2xy$ &emsp; (d) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = -0.5y - 2xy$
+   (a) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = 0.5y + 0.2xy$ 
+   
+   (b) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = -2y + 0.2xy$ 
+   
+   (c) $\dfrac{dx}{dt} = 2x - 2xy$, $\dfrac{dy}{dt} = -0.5y + 0.2xy$ 
+   
+   (d) $\dfrac{dx}{dt} = 2x - xy$, $\dfrac{dy}{dt} = -0.5y - 2xy$
 
 2. Where on the plot above can you see the initial condition for the fox population?
 
@@ -996,17 +1022,28 @@ A solution of the example Lotka-Volterra model is shown below.
 ## Answers
 
 1. (b). The death rate is the coefficient of $-y$; it increases from 0.5 to 2. (a) makes foxes grow without food, (c) changes how fast rabbits are eaten, and (d) makes foxes die when they eat rabbits.
+
 2. At $t = 0$, where the orange (fox) curve starts: $y(0) = 2$.
 :::
 ::::
 
 ### Solving systems with `ode45` {#sec-systems-ode45}
 
+::: {.callout-caution}
+The steps for solving a system of ODEs with `ode45` are described below. If
+you'd rather work through it, thinking about each step on your own before seeing
+the answer, jump straight to [the exercise](#sec-ex-lotka-volterra).
+:::
+
+
 All of the work is in setting up the ODEs to work with `ode45`. Recall what it needs:
 
 - **`odefun`**, a function of the form `@(independent_variable, dependent_variable)`.
   - Difficulty 1: we now have two ODEs. How can we package them?
-  - Difficulty 2: `odefun` needs exactly 2 inputs, but we have three variables: `t` (always needed, even if it's not in the ODEs), `x` (rabbits), and `y` (foxes).
+  - Difficulty 2: `odefun` needs exactly 2 inputs, but we have three variables: 
+      - `t` (always needed, even if it's not in the ODEs), 
+      - `x` (rabbits), and 
+      - `y` (foxes).
 - **`tspan`**, the times. This is unchanged.
 - **`y0`**, the initial condition. Difficulty: now there are two.
 
@@ -1037,20 +1074,30 @@ The answer to every difficulty is the same: **package things together in an arra
 ::: {.callout-important}
 ## `odefun` must output a column vector
 
-`ode_xy` outputs a row vector, $[x'(t), y'(t)]$, but `ode45` needs a column vector. The transpose, `'`, turns one into the other. That's the `'` at the end of `odefun` above.
+`ode_xy` outputs a *row vector*, $[x'(t), y'(t)]$, but `ode45` needs a column
+vector. The transpose, `'`, turns one into the other. That's the `'` at the end
+of `odefun` above. You can also define your ODE as a column vector from the get
+go by using a `;`, shown below. 
+```matlab
+ode_xy = @(x, y) [2*x - x*y; -0.5*y + 0.2*x*y]; % Notice the semicolon instead of comma
+```
+**This is a detail you need when writing code, but you are
+not expected to memorize it for exams.**
 :::
 
-**The output.** `z` is a table of numbers (a **matrix**, in linear algebra land): one row for each time in `t`, and 2 columns. The first column is $x(t)$, and the second column is $y(t)$. `z(:, 1)` extracts all rows and the first column:
+**The output.** `z` is a table of numbers (a **matrix**, in linear algebra
+land): one row for each time in `t`, and 2 columns. The first column is $x(t)$,
+and the second column is $y(t)$. `z(1:end, 1)` extracts every row (rows `1:end`)
+from the first column (`1`). 
 
 ```matlab
-x = z(:, 1);        % rabbits: column 1
-y = z(:, 2);        % foxes: column 2
+x = z(1:end, 1);        % rabbits: column 1
+y = z(1:end, 2);        % foxes: column 2
 
-plot(t, x, t, y)
-legend('Rabbit population', 'Fox population')
+plot(t, x, 'DisplayName', 'Rabbit population')
+plot(t, y, 'DisplayName', 'Fox population')
+legend()
 ```
-
-<!-- NEW: the CLASS page writes `odefun = @(t, z) odefun(t, z)'`, which refers to itself; this version transposes directly. -->
 
 ::: {.callout-warning}
 ## Common mistakes with systems
@@ -1059,6 +1106,36 @@ legend('Rabbit population', 'Fox population')
 - **`@(t, x, y)`.** `ode45` passes exactly two inputs; package $x$ and $y$ into one variable, `z`.
 - **Mixing up the order.** If `z(1)` is $x$ in `odefun`, then `IC(1)` must be $x(0)$ and `z(:, 1)` is $x(t)$.
 - **`z(1)` instead of `z(:, 1)` after solving.** `z(1)` is one number: $x$ at the first time.
+:::
+
+Though you won't do much solving systems of ODEs with forward Euler, seeing a
+demonstration of how it works for forward Euler may help you understand this
+process. Open the collapsible below to see this demonstration. A demonstration
+of RK4 is found below the forward Euler demonstration.
+
+
+::: {.callout-note collapse="true"}
+## Step through: forward Euler for a system
+
+Use the Next and Previous buttons, or the slider, to step through the stages of
+solving a system of ODEs with forward Euler to see how the packaging works in
+practice. 
+
+::: {.stepper src="figures/fe_system"}
+:::
+
+:::
+
+::: {.callout-note collapse="true"}
+## Step through: RK4 for a system
+
+Step through the RK4 steps. This is more complicated, but recognize it's the
+same idea as forward Euler, except we need to calculate 4 slopes (for $x$ and
+$y$) each step.
+
+::: {.stepper src="figures/rk4_system"}
+:::
+
 :::
 
 ::::: {.exercise}
