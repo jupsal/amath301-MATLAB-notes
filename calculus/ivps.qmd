@@ -454,7 +454,6 @@ Defining the model with parameters, and separating out $I(t)$, makes it easier t
 2. Use your function to explore other parameters. For a chronic infection, try $p = 2.5$, $c = 0.5$, $k = 0.2$, $I_{\max} = 10$, $\beta = 0.3$; you may need to increase $T$ to see what value the viral load settles to. What if the immune response ramps up faster? Try $\beta = 0.8$. How does this change the peak viral load?
 3. Make it more modular: define `dVdt = @(t, V, p, c, k, I_max, beta)`. You can't pass this into your forward Euler function, because it expects a function of two variables; define a "helper function" with `@(t, V) ...` that has only those two inputs.
 
-<!-- TODO: add the viral-load figure ("Viral..." in figures/) here, inside the takeaways. -->
 ::: {.callout-tip collapse="true" appearance="simple"}
 ## Takeaways and common mistakes
 
@@ -596,6 +595,20 @@ Each step requires solving this equation for $x_{k+1}$.
 | Each step | One evaluation of $f$ | Solve an equation (root finding) |
 | Stiff ODEs | Needs a very small $\Delta t$ | Works with reasonable $\Delta t$ |
 | Order of accuracy | First order, $O(\Delta t)$ | First order, $O(\Delta t)$ |
+| Pros | Simple to code. Each step is fast. | Works on stiff ODEs. Doesn't blow up (go to $\pm \infty$) with a reasonable $\Delta t$. |
+| Cons | Can blow up (go to $\pm\infty$) on stiff ODEs unless $\Delta t$ is very small. | Harder to code. Each step is slower because it solves an equation. |
+
+: Comparing the two Euler methods.
+
+::: {.callout-tip}
+## Which one should I use?
+
+Try forward Euler first. When it works, it's simpler and faster.
+
+Switch to backward Euler if forward Euler fails: the solution blows up, or you
+need a very small $\Delta t$ to get a reasonable answer. That usually means the
+ODE is stiff.
+:::
 
 : Comparing the two Euler methods.
 
@@ -954,6 +967,24 @@ You can also skip the separate line defining `f`, and pass the function handle d
 :::
 ::::
 
+### `ode23s`: one of MATLAB's built-in stiff IVP solvers {#sec-ode23s}
+
+`ode45` is an **explicit** IVP solver. It is the most commonly used IVP solver
+in MATLAB, but it is not the only one. MATLAB has a suite of built-in solvers
+for *stiff* ODEs. Like backward Euler, these use **implicit** methods, but
+unlike backward Euler they have high accuracy. 
+
+The built-in implicit solver we'll use is `ode23s`. `ode23s` is used exactly
+like `ode45` (@sec-ode45-usage): it takes the same inputs and gives the same
+outputs.
+
+```matlab
+[t, x] = ode23s(odefun, tspan, x0);
+```
+
+You should use `ode45` and `ode23s` like you would forward and backward Euler.
+Try `ode45` first. If it is taking a long time or producing a huge array (small
+$\Delta t$), then the IVP is probably stiff. You should then try `ode23s`. 
 
 ::: {.checkpoint}
 {{< var checkpoints.HW6 >}} covers up through here.
@@ -1217,3 +1248,262 @@ Solve for $0 \le t \le 30$ with $y_1(0) = 1$, $y_2(0) = 2$, and $y_3(0) = 3$.
 - **Task 4:** Discuss what you see.
 ::::
 :::::
+
+## Second-order IVPs {#sec-second-order}
+
+::: {.callout-note appearance="simple"}
+These notes go with [Lesson 18 PREP: Second-order differential equations and systems of ODEs]({{< var prep.lesson18 >}}).
+:::
+
+::: {.callout-note appearance="minimal" title="Motivation"}
+The most famous differential equation is $F = ma$. It may not look like a
+differential equation, but it is one. If $x(t)$ is the position of an object,
+then $x''(t)$ is its acceleration $a$, so
+$$
+x''(t) = \frac{F}{m} = \frac{1}{m} F(t, x, x').
+$$
+The force can depend on time ($t$), position ($x$), and velocity ($x'$). Every
+ODE we have solved so far has the form $x'(t) = f(t, x)$, so we can't plug this
+into the Euler methods or `ode45` directly. In this section, we rewrite it as a
+system of first-order ODEs, which we already know how to solve.
+:::
+
+The **order** of a differential equation is the highest derivative in it. $F =
+ma$ is a **second-order** differential equation because the highest derivative
+is $x''(t) = \frac{d^2 x}{dt^2}$. Every ODE we have studied up to now is **first
+order**.
+
+A second-order IVP needs **two** initial conditions: the starting position
+$x(0)$ and the starting velocity $x'(0)$.
+
+### Example: a mass on a spring with damping {#sec-spring-mass}
+
+A block of mass $m$ sits on a table and is attached to a spring with spring
+constant $k$. Let $x(t)$ be the block's position, with $x = 0$ the spring's rest
+position.
+
+- The spring pulls the block back toward $x = 0$ with force $F_s = -kx$.
+- Friction resists the motion with force $F_D = -\beta v$, where $v = x'(t)$ is
+the velocity.
+
+The block is pulled out a distance $d$ and released from rest. From $F = ma$,
+the position of the block solves the second-order IVP
+$$
+m x''(t) = -k x(t) - \beta x'(t), \qquad x(0) = d, \qquad x'(0) = 0.
+$$
+
+::: {.callout-note collapse="true"}
+## Animation: the mass on a spring
+
+![The block on the spring and its position $x(t)$ over time, with $m = 5$, $k = 0.5$, $\beta = 0.08$, and $d = 3$. The oscillations shrink because of friction.](../figures/spring-mass-damper.gif){fig-alt="Animation of a block attached to a spring sliding back and forth on a table, next to a plot of its position over time. The position oscillates around zero with a slowly shrinking amplitude."}
+:::
+
+You don't need to know where the differential equation comes from for this
+class. It will always be given to you.
+
+### Converting to a system of first-order IVPs {#sec-second-order-convert}
+
+The idea is to introduce a new variable for the velocity:
+$$
+v(t) = x'(t).
+$$
+
+This is already one first-order ODE: $x'(t) = v(t)$. If we knew $v$, we could
+solve it for $x$. We don't know $v$, so we also need an ODE for $v$. Take its
+derivative to relate it to $x''(t)$,
+$$
+v'(t) = x''(t).
+$$
+
+Now use the second-order ODE to replace $x''(t)$. Dividing by $m$,
+$$
+x''(t) = -\frac{k}{m} x(t) - \frac{\beta}{m} x'(t),
+$$
+and since $x'(t) = v(t)$,
+$$
+v'(t) = -\frac{k}{m} x(t) - \frac{\beta}{m} v(t).
+$$
+
+We still need an initial condition for each ODE. $x(0) = d$ is the initial
+condition for $x$. Since $v = x'$, $v(0) = x'(0) = 0$. The full system of
+first-order IVPs is
+$$
+\begin{aligned}
+x'(t) &= v(t), & x(0) &= d,\\
+v'(t) &= -\frac{k}{m} x(t) - \frac{\beta}{m} v(t), & v(0) &= 0.
+\end{aligned}
+$$
+
+This is a system of two first-order IVPs, just like the Lotka–Volterra model in
+@sec-lotka-volterra, so we can solve it with `ode45`.
+
+::: {.callout-tip}
+## Steps for converting a second-order IVP to a first-order system of IVPs
+
+1. Solve the ODE for the highest derivative, $x''(t) = \dots$
+2. Define $v(t) = x'(t)$. This gives the first ODE, $x'(t) = v(t)$.
+3. Write $v'(t) = x''(t)$, and replace $x''(t)$ using step 1. Replace every
+$x'(t)$ with $v(t)$.
+4. Initial conditions: $x(0)$ is given, and $v(0) = x'(0)$.
+
+The same idea works for any order. A third-order ODE becomes three first-order
+ODEs (define $v = x'$ and $w = x''$), and so on.
+:::
+
+::: {.callout-note collapse="true"}
+## Practice: convert a second-order IVP
+
+Let $v(t) = x'(t)$. Which system of first-order IVPs is equivalent to
+$$
+2x''(t) + 6x(t) + 4x'(t) = \sin(t), \qquad x(0) = 1, \qquad x'(0) = -3?
+$$
+
+**(a)** $x'(t) = v(t)$, $x(0) = 1$; $\quad v'(t) = -6x(t) - 4v(t) + \sin(t)$, $v(0) = -3$
+
+**(b)** $x'(t) = v(t)$, $x(0) = 1$; $\quad v'(t) = -3x(t) - 2v(t) + \frac{1}{2}\sin(t)$, $v(0) = 1$
+
+**(c)** $x'(t) = v(t)$, $x(0) = 1$; $\quad v'(t) = -3x(t) - 2v(t) + \frac{1}{2}\sin(t)$, $v(0) = -3$
+
+**(d)** $x'(t) = v(t)$, $x(0) = -3$; $\quad v'(t) = -3x(t) - 2v(t) + \frac{1}{2}\sin(t)$, $v(0) = 1$
+
+::: {.callout-tip collapse="true"}
+## Answer
+
+Option (c). Solve for $x''$ first by dividing everything by 2: $x''(t) = -3x(t) - 2x'(t) + \frac{1}{2}\sin(t)$. Then replace $x'$ with $v$. The initial conditions are $x(0) = 1$ and $v(0) = x'(0) = -3$.
+
+Option (a) forgets to divide by 2. Options (b) and (d) mix up the two initial conditions.
+:::
+:::
+
+::: {.callout-note collapse="true"}
+## Practice: a falling ball with air resistance
+
+A ball of mass $m$ is dropped from rest at height $h$. The air pushes back with
+a drag force $F_d = -\beta v$, where $v = x'(t)$. The height $x(t)$ of the ball
+solves
+$$
+m x''(t) = -mg - \beta x'(t), \qquad x(0) = h, \qquad x'(0) = 0.
+$$
+Convert this to a system of two first-order IVPs. Try it before opening the
+answer, and look back at the recipe if you get stuck.
+
+::: {.callout-tip collapse="true"}
+## Answer
+
+Divide by $m$: $x''(t) = -g - \frac{\beta}{m} x'(t)$. With $v = x'$,
+$$
+\begin{aligned}
+x'(t) &= v(t), & x(0) &= h,\\
+v'(t) &= -g - \frac{\beta}{m} v(t), & v(0) &= 0.
+\end{aligned}
+$$
+Notice that $x$ doesn't appear on the right side of the $v'$ equation. That's
+fine: the system still has two ODEs and two initial conditions.
+:::
+:::
+
+### Solving with `ode45` {#sec-second-order-ode45}
+
+Once we have the first-order system, the code is the same as for any other
+system (@sec-systems-ode45). Package $x$ and $v$ together as `z = [x, v]`, so
+`z(1)` is $x$ and `z(2)` is $v$.
+
+```matlab
+m = 5; k = 0.5; beta = 0.08; d = 3;
+
+ode_xv = @(x, v) [v, -k/m*x - beta/m*v];   % [x'(t), v'(t)]
+odefun = @(t, z) ode_xv(z(1), z(2))';      % z = [x, v], implicitly; ' makes a column
+tspan = [0, 200];
+IC = [d, 0];                               % [x(0), v(0)]
+
+[t, z] = ode45(odefun, tspan, IC);
+x = z(:, 1);    % position
+v = z(:, 2);    % velocity
+plot(t, x)
+```
+
+We only wanted $x(t)$, the position, so that's all we plot. 
+
+### Exercise: A mass on a spring with damping {#sec-ex-spring}
+
+**Files:** No starter code. [Completed code](../files/Lesson_18_Spring_Mass_Damper_Completed.m) 
+
+**Learning outcomes:**
+
+- Approximate solutions of second-order IVPs by converting to two first-order
+ODEs and using `ode45`.
+
+::: {.callout-note collapse="true"}
+## Full exercise
+
+Approximate the solution of
+$$
+m x''(t) = -k x(t) - \beta x'(t), \qquad x(0) = d, \qquad x'(0) = 0
+$$
+for $t \in [0, 200]$ using `ode45`, with $m = 5$, $k = 0.5$, $\beta = 0.08$, and
+$d = 3$. Use the first-order system from @sec-second-order-convert. Try writing
+as much as you can by hand before writing code.
+
+**Optional:** Use one of the finite difference formulas from @sec-fd-data to
+take the derivative of the `x` array with respect to the `t` array. Plot it
+together with `v`. They should look the same, because we defined $x'(t) =
+v(t)$.
+
+::: {.callout-tip collapse="true"}
+## Takeaways and common mistakes
+
+- The hard part should be the math: convert to a first-order system on paper
+   first. The code should be the same as with other systems of IVPs. 
+- Keep the order consistent. If `z = [x, v]`, then `IC = [x(0), v(0)]`, `z(:,
+      1)` is $x$, and `z(:, 2)` is $v$.
+- `odefun` must return a column, so don't forget the `'`, or use `;` when
+   defining the array of ODEs. 
+- For the optional part, `ode45` returns unevenly spaced `t` values, so use the
+   formulas for derivatives of data with `t(k+1) - t(k)` rather than a single `dt`.
+:::
+:::
+
+### Stiff second-order IVPs
+
+Second-order IVPs can be stiff too. When they are, use `ode23s` (@sec-ode23s)
+instead of `ode45`. The syntax is the same: just replace `ode45` with `ode23s`.
+
+### Exercise: The van der Pol equation {#sec-ex-van-der-pol}
+
+**Files:** [Lesson_18_van_der_Pol.m](../files/Lesson_18_van_der_Pol.m) ([Completed](../files/Lesson_18_van_der_Pol_Completed.m))
+
+**Learning outcomes:**
+
+- Use `ode45` and `ode23s` to find approximate solutions to IVPs, including systems of IVPs.
+- Approximate solutions of second-order IVPs by converting to two first-order ODEs.
+
+::: {.callout-note collapse="true"}
+## Full exercise
+
+The van der Pol oscillator was first written down to model electrical circuits.
+Since then, it has become an important example of a nonlinear oscillator. We
+will solve
+$$
+x''(t) - 1000\left(1 - x^2\right) x'(t) + x(t) = 0, \qquad x(0) = 2, \qquad x'(0) = 0.
+$$
+
+1. Convert this second-order IVP to a system of two first-order IVPs.
+2. Solve the system with `ode45` for $t \in [0, 3000]$ and plot $x(t)$. Look at `length(t)`. What does it tell you?
+3. Solve it again with `ode23s` and compare `length(t)`.
+
+::: {.callout-tip collapse="true"}
+## Takeaways and common mistakes
+
+- With $v = x'$, the system is $x'(t) = v(t)$, $x(0) = 2$; $\ v'(t) = 1000(1 - x^2)v - x$, $v(0) = 0$. Remember to move the other terms to the right side when you solve for $x''$.
+- `ode45` returns millions of time points. That means it used a very small step size, so the ODE is stiff. `ode45` is explicit, so it struggles with stiff ODEs.
+- `ode23s` is implicit, so it solves the same problem with far fewer steps and much faster.
+:::
+:::
+
+::: {.checkpoint}
+{{< var checkpoints.HW6 >}} covers up through here.
+:::
+
+::: {.checkpoint}
+{{< var checkpoints.Exam2 >}} covers up through here.
+:::

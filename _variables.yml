@@ -27,6 +27,7 @@ prep:
   lesson15: "https://edstem.org/us/courses/100233/lessons/174516"    # Intro to IVPs; forward Euler
   lesson16: "https://edstem.org/us/courses/100233/lessons/174518"    # Backward Euler; stiffness
   lesson17: "https://edstem.org/us/courses/100233/lessons/174520"    # RK4, ode45, systems of IVPs
+  lesson18: "https://edstem.org/us/courses/100233/lessons/187089"    # Second-order ODEs
   functions: "#"
 
 # Homework and quiz checkpoints: what is covered "up through here".
@@ -37,6 +38,10 @@ checkpoints:
   Exam1: "Exam 1"
   HW4: "Coding Homework 4, Practice Quiz 4"
   HW5: "Coding Homework 5, Practice Quiz 5"
-  HW6: "Coding Homework 6, Practice Quiz 6"
+  HW6: "Coding Homework 6, Written Homework 2, and Practice Quiz 6"
+  HW7: "Coding Homework 7, Practice Quiz 7"
+  Exam2: "Exam 2"
+  HW8: "Coding Homework 8, Practice Quiz 8"
+  HW9: "Coding Homework 9, Practice Quiz 9"
   # control-flow: "Homework 4 and Quiz 4"
   #$functions: "Homework 5 and Quiz 5"

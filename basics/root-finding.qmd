@@ -415,3 +415,7 @@ In @sec-root-finding-function, we'll rewrite both algorithms as functions.
 ::: {.checkpoint}
 {{< var checkpoints.HW3 >}} covers up through here.
 :::
+
+::: {.checkpoint}
+{{< var checkpoints.Exam1 >}} covers up through here.
+:::
