@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Landscape Explorer: Gaussian Model (Spectroscopy)</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --panel: #ffffff;
+    --ink: #1d1d1f;
+    --muted: #6b6b70;
+    --line: #e2e2e0;
+    --accent: #d62828;
+    --model: #1f5fbf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 20px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--muted); margin: 0 0 18px; max-width: 820px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 14px 10px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  .card .hint { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .card .formula { font-family: "Times New Roman", serif; font-size: 16px; margin: 12px 0 12px; }
+  #lossSel { font: inherit; font-size: 14px; font-weight: 500; padding: 3px 6px; border: 1px solid #c9c9c6; border-radius: 6px; background: #fff; margin-left: 4px; }
+  .gd .note { font-size: 13px; color: var(--muted); flex-basis: 100%; margin-top: -4px; }
+  tr.worst td { font-weight: 700; }
+  .canvas-box { position: relative; width: 100%; aspect-ratio: 1 / 0.86; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #lossCanvas { cursor: crosshair; touch-action: none; }
+  .units { font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .units select { font: inherit; padding: 3px 6px; border: 1px solid #c9c9c6; border-radius: 6px; background: #fff; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .head-opts { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid #c9c9c6; border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 11px; font-size: 13px; background: #fff; }
+  .seg button + button { border-left: 1px solid #c9c9c6; }
+  .seg button[aria-pressed="true"] { background: #1d1d1f; color: #fff; }
+  .slice-opts { display: flex; gap: 14px; align-items: center; font-size: 14px; margin: -4px 0 8px; flex-wrap: wrap; }
+  .slice-opts label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .slice-opts input { accent-color: var(--model); }
+  .slice-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  #lossCanvas.surface { cursor: grab; }
+  #lossCanvas.surface.rotating { cursor: grabbing; }
+  .hover-tip {
+    position: absolute; pointer-events: none; font-size: 12px; background: rgba(20,20,22,.85);
+    color: #fff; padding: 3px 7px; border-radius: 5px; white-space: nowrap; display: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls {
+    margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 22px;
+    align-items: center;
+  }
+  .slider-row { display: grid; grid-template-columns: 22px 1fr 104px; gap: 10px; align-items: center; }
+  .slider-row label { font-size: 20px; text-align: center; }
+  math { font-size: 1.08em; }
+  input[type=range] { width: 100%; accent-color: var(--model); }
+  input[type=number] {
+    width: 100%; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px;
+    font: inherit; font-variant-numeric: tabular-nums;
+  }
+  .slider-cap { grid-column: 2 / 4; font-size: 12px; color: var(--muted); margin-top: -6px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button {
+    font: inherit; padding: 7px 12px; border-radius: 7px; border: 1px solid #c9c9c6;
+    background: #fff; cursor: pointer;
+  }
+  button:hover { background: #f0f0ee; }
+  .toggle { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; user-select: none; }
+  .toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .readout {
+    margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: baseline;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout .eq { font-size: 19px; }
+  .readout .k { color: var(--muted); font-size: 13px; margin-right: 4px; }
+  .readout .v { font-weight: 600; }
+  .readout .dollars { color: var(--muted); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  td.r { color: var(--accent); }
+  tfoot td { border-bottom: none; font-weight: 650; }
+  #tableCard { margin-top: 16px; display: none; }
+  .gd-box { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .gd-box > summary { cursor: pointer; }
+  .gd-box > summary:focus-visible { outline: 2px solid var(--model); outline-offset: 3px; border-radius: 4px; }
+  .gd-box > summary h2 { font-size: 15px; margin: 0; font-weight: 600; display: inline; }
+  .gd { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .gd label.f { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+  .gd input[type=number] { width: 90px; }
+  .gd select { font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  #gdPlay { min-width: 84px; background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  #gdPlay:hover { background: #333; }
+  .gd .status { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); flex-basis: 100%; }
+  .gd .status b { color: var(--ink); font-weight: 600; }
+  .gd .status .warn { color: var(--accent); font-weight: 600; }
+  .gd .hist { flex-basis: 100%; }
+  .gd .hist h3 { font-size: 13px; font-weight: 600; margin: 4px 0 0; color: var(--muted); }
+  .hist-box { width: 100%; height: 170px; }
+  .help { margin-top: 16px; padding: 16px 18px; }
+  .help h2 { font-size: 17px; margin: 0; display: inline; }
+  .help summary { cursor: pointer; padding: 2px 0; }
+  .help summary:focus-visible { outline: 2px solid var(--model); outline-offset: 3px; border-radius: 4px; }
+  .help[open] summary { margin-bottom: 6px; }
+  .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+  @media (max-width: 860px) { .help-grid { grid-template-columns: 1fr; } }
+  .help h3 { font-size: 14px; margin: 0; font-weight: 650; display: inline; }
+  .help .part { border-top: 1px solid var(--line); padding: 8px 0; }
+  .help .part summary { cursor: pointer; }
+  .help .part summary:focus-visible { outline: 2px solid var(--model); outline-offset: 3px; border-radius: 4px; }
+  .help .part[open] summary { margin-bottom: 4px; }
+  .help .part > p, .help .part > ul { margin-left: 16px; }
+  .help p, .help ul { font-size: 14px; margin: 0; color: #333; }
+  .help ul { padding-left: 18px; }
+  .help li { margin: 2px 0; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Loss Landscape Explorer: Gaussian Model (Spectroscopy)</h1>
+
+  <div id="panel-tool">
+  <p class="sub" id="intro"></p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>Loss function:
+          <select id="lossSel" aria-label="loss function"></select></h2>
+        <div class="seg" role="group" aria-label="Loss plot view">
+          <button id="viewContour" aria-pressed="true">Contour</button>
+          <button id="viewSurface" aria-pressed="false">Surface</button>
+        </div>
+      </div>
+      <p class="formula" id="lossFormula"></p>
+      <div class="slice-opts" id="sliceOpts" role="radiogroup" aria-label="Parameter held fixed in the slice"></div>
+      <p class="hint" id="lossHint"></p>
+      <div class="canvas-box">
+        <canvas id="lossCanvas" aria-label="Loss plot"></canvas>
+        <div class="hover-tip" id="tip"></div>
+      </div>
+      <p class="slice-note" id="sliceNote"></p>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Data and the current model</h2>
+        <div class="head-opts">
+        </div>
+      </div>
+      <p class="hint" id="dataHint"></p><!-- page text: edit directly in this HTML -->
+      <div class="canvas-box">
+        <canvas id="dataCanvas" aria-label="Data with the current model"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" id="sliders"></div>
+  <div class="btns">
+    <label class="toggle"><input type="checkbox" id="resToggle"> Show residuals</label>
+    <button id="minBtn">Jump to minimum</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+
+  <details class="gd-box" id="gdBox">
+    <summary><h2>Gradient descent</h2></summary>
+  <div class="gd">
+    <label class="f"><math><mi mathvariant="normal">Δ</mi><mi>t</mi></math> <input type="number" id="gdDt" step="any" min="0" aria-label="step size delta t"></label>
+    <label class="f">speed
+      <select id="gdSpeed">
+        <option value="5">slow</option><option value="20">normal</option><option value="100">fast</option><option value="500">very fast</option>
+      </select></label>
+    <button id="gdPlay">▶ Play</button>
+    <button id="gdStep">Step</button>
+    <button id="gdClear">Clear path</button>
+    <div class="note" id="gdNote"></div>
+    <div class="status" id="gdStatus" aria-live="polite"></div>
+    <div class="hist">
+      <h3>Loss vs. step (log scale; dashed line: the minimum)</h3>
+      <div class="hist-box"><canvas id="histCanvas" aria-label="Loss versus gradient descent step"></canvas></div>
+    </div>
+  </div>
+  </details>
+
+  <div class="readout">
+    <span class="eq" id="eq"></span>
+    <span><span class="k" id="lossName1"></span><span class="v" id="sseVal"></span></span>
+    <span><span class="k" id="lossName2"></span><span id="sseMin"></span></span>
+  </div>
+
+  <div class="card" id="tableCard">
+    <h2>Residuals: <math><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mi>i</mi></msub></math></h2>
+    <p class="hint"><span id="tableHint"></span> The red segments on the data plot have length <math><mo stretchy="false" form="prefix" lspace="0" rspace="0">|</mo><msub><mi>r</mi><mi>i</mi></msub><mo stretchy="false" form="postfix" lspace="0" rspace="0">|</mo></math>.</p>
+    <table>
+      <thead><tr><th><math><msub><mi>x</mi><mi>i</mi></msub></math> <span id="xHead">(year)</span></th><th><math><msub><mi>y</mi><mi>i</mi></msub></math> (data)</th><th id="yhatHead"></th><th><math><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mi>i</mi></msub></math></th><th id="lastCol"></th></tr></thead>
+      <tbody id="resBody"></tbody>
+      <tfoot><tr><td colspan="4" id="footLabel"></td><td id="resSum"></td></tr></tfoot>
+    </table>
+  </div>
+
+  <details class="card help" id="helpSpectroscopy">
+    <summary><h2>Help: what each part does</h2></summary>
+    <div class="help-grid">
+      <div>
+        <details class="part"><summary><h3>The model</h3></summary>
+          <p>A Gaussian <math><mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mo>=</mo><mi>A</mi><msup><mi>e</mi><mrow><mo>−</mo><msup><mrow><mo stretchy="false">(</mo><mi>x</mi><mo>−</mo><mi>μ</mi><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>/</mo><mo stretchy="false">(</mo><mn>2</mn><msup><mi>σ</mi><mn>2</mn></msup><mo stretchy="false">)</mo></mrow></msup></math> with three parameters: amplitude <math><mi>A</mi></math>, center <math><mi>μ</mi></math> and width <math><mi>σ</mi></math>. The loss is a function of all three, so it lives in 3-D.</p>
+        </details>
+
+        <details class="part"><summary><h3>Loss function menu (MSE default)</h3></summary>
+          <p>Chooses how the error is measured: MSE (mean squared error), <math><msub><mi>L</mi><mn>1</mn></msub></math> (mean absolute error) or <math><msub><mi>L</mi><mi>∞</mi></msub></math> (largest absolute error).</p>
+        </details>
+
+        <details class="part"><summary><h3>Slices and "Hold fixed"</h3></summary>
+          <p>The loss plot shows a flat slice through the red dot: the parameter chosen with <b>Hold fixed</b> stays at its current value and the other two vary. Each point of the slice is one Gaussian. The slice moves when the fixed parameter changes, for example during gradient descent. ★ is the best point in the slice; ☆ is the overall minimum, which lies in the slice only when the fixed parameter is at its best value.</p>
+        </details>
+
+        <details class="part"><summary><h3>Loss plot: Contour and Surface</h3></summary>
+          <p>Contour: color is the loss on the slice (log scale); click or drag to set the two plotted parameters. Surface: the same slice as a surface, with its contour lines on the floor; drag to rotate, click to choose a point.</p>
+        </details>
+
+        <details class="part"><summary><h3>Data and the current model</h3></summary>
+          <p>Black dots are the spectroscopy data (normalized intensity vs. wavelength). The blue curve is the Gaussian for the red dot. With <b>Show residuals</b> on, red segments show each point's residual.</p>
+        </details>
+      </div>
+      <div>
+        <details class="part"><summary><h3>Sliders and buttons</h3></summary>
+          <ul>
+          <li><b>Sliders and boxes:</b> set <math><mi>A</mi></math>, <math><mi>μ</mi></math> and <math><mi>σ</mi></math>; type in a box for an exact value.</li>
+          <li><b>Show residuals:</b> draws the residuals and opens the residual table.</li>
+          <li><b>Jump to minimum:</b> moves to the overall minimum (☆).</li>
+          <li><b>Reset:</b> moves back to the starting Gaussian.</li>
+        </ul>
+        </details>
+
+        <details class="part"><summary><h3>Readout and residual table</h3></summary>
+          <p>The readout shows the current Gaussian with its numbers, its loss, and the smallest possible loss with the parameters that achieve it. With <b>Show residuals</b> on, the residual table lists each data point, the model's prediction and the residual; the last column is what the loss adds up.</p>
+        </details>
+
+        <details class="part"><summary><h3>Gradient descent</h3></summary>
+          <ul>
+          <li>Starts at the red dot and moves all three parameters downhill at once; <math><mi mathvariant="normal">Δ</mi><mi>t</mi></math> sets how far.</li>
+          <li>On the slice you see the path from above: the path leaves the slice whenever the fixed parameter changes.</li>
+          <li>It stops when the steps become tiny, after 20000 steps, or if it leaves the plot.</li>
+        </ul>
+        </details>
+
+        <details class="part"><summary><h3>Loss vs. step</h3></summary>
+          <p>The loss after each step, on a log scale. Unlike the loss plot, this works for any number of parameters, so it is how progress is usually watched.</p>
+        </details>
+
+        <details class="part"><summary><h3>Things to try</h3></summary>
+          <ul>
+          <li>Set <math><mi>μ</mi></math> = 642 and <math><mi>σ</mi></math> = 1.5, then run gradient descent: the loss is almost flat when the peak misses the data. Watch Loss vs. step.</li>
+          <li>Hold <math><mi>A</mi></math> fixed and look near <math><mi>σ</mi></math> = 0.3: small dips where the Gaussian spikes onto a single data point.</li>
+          <li>Run with <math><mi mathvariant="normal">Δ</mi><mi>t</mi></math> = 5.</li>
+          <li>Switch "Hold fixed" while gradient descent runs.</li>
+        </ul>
+        </details>
+      </div>
+    </div>
+  </details>
+
+  </div>
+</div>
+
+<script>
+(() => {
+  // =====================================================================
+  //  SETTINGS: edit this block to change the applet. Save, then reload
+  //  the page in your browser to see the change.
+  // =====================================================================
+  const CONFIG = {
+
+    // ----- Data and parameters -----
+    gauss: {
+      // wavelength (nm) and normalized intensity
+      x: [640.5808, 641.5599, 641.5602, 643.7454, 645.9866, 647.3199, 648.6618, 649.5071, 650.2676, 652.3637, 652.3843, 652.7604, 653.7860, 653.9551, 655.6153, 656.8218, 657.8145, 659.2049, 660.8218, 662.6088, 664.3949, 664.9967, 665.9214, 666.6636, 667.5607, 668.1423, 669.1185, 670.8518],
+      y: [0.0247, 0.0737, 0.0000, 0.0936, 0.0230, 0.0542, 0.0569, 0.2757, 0.1881, 0.3812, 0.5253, 0.4398, 0.7384, 0.6071, 0.8761, 1.0000, 0.9427, 0.6626, 0.3567, 0.1452, 0.0000, 0.0256, 0.0364, 0.1468, 0.0919, 0.0000, 0.0897, 0.0366],
+      // parameter ranges (also the slider ranges) and the starting point
+      ranges: { A: [0, 1.6], mu: [640, 672], sigma: [0.3, 12] },
+      start: { A: 0.5, mu: 648, sigma: 4 },
+      xRange: [638, 673], yRange: [-0.15, 1.25],   // data plot
+      // the parameter held fixed in the slice when the page opens: 'A', 'mu' or 'sigma'
+      sliceFixed: 'A',
+      gdDeltaT: { mse: 2, l1: 0.5, linf: 0.1 },
+    },
+
+    // ----- Display -----
+    // Number of color bands on the loss plot (more = more contour lines).
+    contourLevels: 22,
+
+    // Show residuals when the page first opens? (true or false)
+    residualsOnAtStart: false,
+
+    // Loss plot view when the page opens: 'contour' or 'surface'.
+    startView: 'contour',
+    // Surface view: grid size (more = smoother but slower) and starting
+    // camera angles in degrees (azimuth = turn, elevation = tilt).
+    surfaceGrid: 40,
+    surfaceAzimuth: -35,
+    surfaceElevation: 22,
+    // How far the surface floats above the floor (where the contour lines are),
+    // as a fraction of the surface's height. 0 = sitting on the floor.
+    surfaceLift: 0.8,
+    // Draw grid lines on the surface? (true or false)
+    surfaceMesh: true,
+
+    // Loss function when the page opens: 'mse', 'l1' or 'linf'.
+    loss: 'mse',
+
+    // Gradient descent (starts from wherever the red dot is).
+    gdSpeed: 20,               // steps per second when playing: 5 (slow), 20 (normal), 100 (fast) or 500 (very fast)
+    gdMaxStepsGauss: 20000,    // stop after this many steps
+    gdTolerance: 1e-6,         // stop when a step moves less than this fraction of the plot's width
+    gdPathColor: '#ffffff',    // path color on the contour plot and on the surface
+
+    // Colors (any CSS color: '#d62828', 'red', 'rgb(200,0,0)', ...).
+    colors: {
+      data: '#1d1d1f',
+      model: '#1f5fbf',
+      residual: '#d62828',
+      marker: '#d62828',
+    },
+  };
+  // =====================================================================
+
+  const $ = id => document.getElementById(id);
+
+  // ---------- MathML helpers (math in the page text is MathML, so screen readers can read it) ----------
+  const ML = (inner, display) => `<math${display ? ' displaystyle="true"' : ''}>${inner}</math>`;
+  const PO = '<mo stretchy="false">(</mo>', PC = '<mo stretchy="false">)</mo>';
+  const R_I = '<msub><mi>r</mi><mi>i</mi></msub>';
+  const YHAT = '<mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover>';
+  const MEAN = '<mfrac><mn>1</mn><mi>N</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover>';
+  const ABS_R = `<mo stretchy="false" form="prefix" lspace="0" rspace="0">|</mo>${R_I}<mo stretchy="false" form="postfix" lspace="0" rspace="0">|</mo>`;
+  const GAUSS_ML = (A, x, mu, sg) => `${A}<msup><mi>e</mi><mrow><mo>−</mo><msup><mrow>${PO}${x}<mo>−</mo>${mu}${PC}</mrow><mn>2</mn></msup><mo>/</mo>${PO}<mn>2</mn>${sg}${PC}</mrow></msup>`;
+
+  // ---------- Formatting ----------
+  const fmt = (v, d = 1) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  // loss-style numbers: 1 decimal when large, 4 significant digits when small
+  const fmtAuto = v => Math.abs(v) >= 100 ? fmt(v, 1) : v === 0 ? '0' : (+v.toPrecision(4)).toLocaleString('en-US', { maximumSignificantDigits: 4 });
+  const MNUM = (v, d) => +v.toFixed(d) < 0 ? `<mo>−</mo><mn>${fmt(-v, d)}</mn>` : `<mn>${fmt(v, d)}</mn>`;
+
+  // ---------- Data and parameters of the current model ----------
+  let X = [], Y = [], N = 0;
+  let RANGES = [], START = [], XR, YR, STEP = [], DEC = [];
+  const stepFor = r => 10 ** Math.floor(Math.log10((r[1] - r[0]) / 2000));
+  const snap = (v, step, dec) => +(Math.round(v / step) * step).toFixed(dec);
+  const clampTo = (v, r) => Math.min(r[1], Math.max(r[0], v));
+  let state = [];                 // current parameters: [m, b] or [A, μ, σ]
+
+  // ---------- Models ----------
+  // Each model has: its parameters, the prediction ŷ(x) and its derivatives with respect to
+  // the parameters (for gradient descent), and how to set up its data and ranges.
+  const MODELS = {
+    gauss: {
+      menu: 'Gaussian: spectroscopy data',
+      params: [
+        { txt: 'A', ml: '<mi>A</mi>', label: () => 'A: amplitude',   cap: () => 'amplitude',   key: 'A' },
+        { txt: 'μ', ml: '<mi>μ</mi>', label: () => 'μ: center (nm)', cap: () => 'center (nm)', key: 'mu' },
+        { txt: 'σ', ml: '<mi>σ</mi>', label: () => 'σ: width (nm)',  cap: () => 'width (nm)',  key: 'sigma' },
+      ],
+      // ŷ = A exp(−(x − μ)² / (2σ²))
+      predict: (p, x) => p[0] * Math.exp(-((x - p[1]) ** 2) / (2 * p[2] * p[2])),
+      dpredict(p, x) {                                    // ∂ŷ/∂A, ∂ŷ/∂μ, ∂ŷ/∂σ
+        const g = Math.exp(-((x - p[1]) ** 2) / (2 * p[2] * p[2])), d = x - p[1];
+        return [g, p[0] * g * d / (p[2] * p[2]), p[0] * g * d * d / (p[2] ** 3)];
+      },
+      setup() {
+        const G = CONFIG.gauss;
+        X = G.x.slice(); Y = G.y.slice();
+        RANGES = [G.ranges.A, G.ranges.mu, G.ranges.sigma];
+        START = [G.start.A, G.start.mu, G.start.sigma];
+        XR = G.xRange; YR = G.yRange;
+      },
+      argmin: () => minNumerical(),
+      dt: k => CONFIG.gauss.gdDeltaT[k],
+      maxSteps: () => CONFIG.gdMaxStepsGauss,
+      eqML: p => ML(YHAT + '<mo>=</mo>' + GAUSS_ML(MNUM(p[0], 3), '<mi>x</mi>', MNUM(p[1], 2), '<mo>·</mo><msup>' + `<mn>${fmt(p[2], 2)}</mn>` + '<mn>2</mn></msup>')),
+      residML: R_I + '<mo>=</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo>' + GAUSS_ML('<mi>A</mi>', '<msub><mi>x</mi><mi>i</mi></msub>', '<mi>μ</mi>', '<msup><mi>σ</mi><mn>2</mn></msup>'),
+      yhatHead: ML('<msub>' + YHAT + '<mi>i</mi></msub>') + ' (model)',
+      intro: `The Gaussian ${ML(YHAT + '<mo>=</mo>' + GAUSS_ML('<mi>A</mi>', '<mi>x</mi>', '<mi>μ</mi>', '<msup><mi>σ</mi><mn>2</mn></msup>'))} has three parameters
+        ${ML(PO + '<mi>A</mi><mo>,</mo><mi>μ</mi><mo>,</mo><mi>σ</mi>' + PC)}, so its loss lives in 3-D and can't be drawn in one picture.
+        The loss plot shows a slice: one parameter is held fixed at its current value, and each point of the slice is one Gaussian on the right.
+        Click or drag on the loss plot, or use the sliders, to explore.`,
+      dataHint: () => 'Spectroscopy data: normalized intensity vs. wavelength.',
+      xHead: () => '(nm)',
+      xLabel: () => 'x: wavelength (nm)', yLabel: () => 'intensity',
+      xFmt: v => fmt(v, 2), yDec: () => 4,
+    },
+  };
+  let MODEL_KEY = 'gauss', M = MODELS[MODEL_KEY];
+  const NP = () => M.params.length;
+
+  // ---------- Loss functions ----------
+  // For each data point, the residual is r_i = y_i − ŷ(x_i).
+  //   MSE: (1/N) Σ r_i²     L1: (1/N) Σ |r_i|     L∞: max |r_i|
+  function lossMSE(p) {
+    let s = 0;
+    for (let i = 0; i < N; i++) { const r = Y[i] - M.predict(p, X[i]); s += r * r; }
+    return s / N;
+  }
+  function lossL1(p) {
+    let s = 0;
+    for (let i = 0; i < N; i++) s += Math.abs(Y[i] - M.predict(p, X[i]));
+    return s / N;
+  }
+  function lossLinf(p) {
+    let s = 0;
+    for (let i = 0; i < N; i++) s = Math.max(s, Math.abs(Y[i] - M.predict(p, X[i])));
+    return s;
+  }
+
+  // Gradients for gradient descent, using ∂ŷ/∂p from the model. L1 and L∞ have corners where the
+  // gradient doesn't exist, so they use a subgradient: the slope of one of the flat faces meeting there.
+  function gradMSE(p) {             // (2/N) Σ (ŷ_i − y_i) ∂ŷ_i/∂p
+    const g = new Array(NP()).fill(0);
+    for (let i = 0; i < N; i++) { const e = M.predict(p, X[i]) - Y[i], d = M.dpredict(p, X[i]); for (let k = 0; k < g.length; k++) g[k] += e * d[k]; }
+    return g.map(v => 2 * v / N);
+  }
+  function gradL1(p) {              // (1/N) Σ sign(ŷ_i − y_i) ∂ŷ_i/∂p
+    const g = new Array(NP()).fill(0);
+    for (let i = 0; i < N; i++) { const s = Math.sign(M.predict(p, X[i]) - Y[i]), d = M.dpredict(p, X[i]); for (let k = 0; k < g.length; k++) g[k] += s * d[k]; }
+    return g.map(v => v / N);
+  }
+  function gradLinf(p) {            // only the worst point k counts: sign(ŷ_k − y_k) ∂ŷ_k/∂p
+    let k = 0, worst = -1;
+    for (let i = 0; i < N; i++) { const a = Math.abs(M.predict(p, X[i]) - Y[i]); if (a > worst) { worst = a; k = i; } }
+    const s = Math.sign(M.predict(p, X[k]) - Y[k]);
+    return M.dpredict(p, X[k]).map(v => s * v);
+  }
+
+  // ---------- Exact minimizers (shown by the ★ and used by "Jump to minimum") ----------
+  function bestOf(cands, f) {
+    let best = null, fb = Infinity;
+    for (const c of cands) { const v = f(c); if (isFinite(v) && v < fb) { fb = v; best = c; } }
+    return best;
+  }
+  // No formula for the Gaussian: search a grid of parameter values, then polish with Nelder–Mead
+  function minNumerical() {
+    const n = 18, grid = [];
+    const rec = (k, p) => { if (k === NP()) { grid.push(p.slice()); return; } for (let i = 0; i <= n; i++) { p[k] = RANGES[k][0] + i / n * (RANGES[k][1] - RANGES[k][0]); rec(k + 1, p); } };
+    rec(0, []);
+    let p = bestOf(grid, LOSS);
+    for (const s of [0.05, 0.005]) p = nelderMead(LOSS, p, RANGES.map(r => s * (r[1] - r[0])));
+    return p;
+  }
+  function nelderMead(f, x0, scale, iters = 4000) {
+    const n = x0.length;
+    let Sx = [x0.slice()]; for (let i = 0; i < n; i++) { const p = x0.slice(); p[i] += scale[i]; Sx.push(p); }
+    let F = Sx.map(f);
+    for (let it = 0; it < iters; it++) {
+      const ord = F.map((v, i) => i).sort((a, b) => F[a] - F[b]); Sx = ord.map(i => Sx[i]); F = ord.map(i => F[i]);
+      if (Math.abs(F[n] - F[0]) < 1e-15) break;
+      const c = x0.map((_, k) => Sx.slice(0, n).reduce((t, p) => t + p[k], 0) / n);
+      const pt = t => c.map((v, k) => v + t * (Sx[n][k] - v));
+      const xr = pt(-1), fr = f(xr);
+      if (fr < F[0]) { const xe = pt(-2), fe = f(xe); if (fe < fr) { Sx[n] = xe; F[n] = fe; } else { Sx[n] = xr; F[n] = fr; } }
+      else if (fr < F[n - 1]) { Sx[n] = xr; F[n] = fr; }
+      else { const xc = pt(0.5), fc = f(xc);
+        if (fc < F[n]) { Sx[n] = xc; F[n] = fc; }
+        else for (let i = 1; i <= n; i++) { Sx[i] = Sx[i].map((v, k) => Sx[0][k] + 0.5 * (v - Sx[0][k])); F[i] = f(Sx[i]); } }
+    }
+    return Sx[0];
+  }
+
+  const LOSSES = {
+    // name: plain text for the plots; nameML / formula / col: MathML for the page text
+    mse:  { name: 'MSE', menu: 'MSE (mean squared error)',     f: lossMSE,  grad: gradMSE,
+            nameML: '<mi>MSE</mi>', formula: MEAN + '<msubsup><mi>r</mi><mi>i</mi><mn>2</mn></msubsup>',
+            col: '<msubsup><mi>r</mi><mi>i</mi><mn>2</mn></msubsup>', smooth: true },
+    l1:   { name: 'L₁',  menu: 'L₁ (mean absolute error)',     f: lossL1,   grad: gradL1,
+            nameML: '<msub><mi>L</mi><mn>1</mn></msub>', formula: MEAN + ABS_R, col: ABS_R, smooth: false },
+    linf: { name: 'L∞',  menu: 'L∞ (largest absolute error)',  f: lossLinf, grad: gradLinf,
+            nameML: '<msub><mi>L</mi><mi>∞</mi></msub>', formula: '<munder><mi>max</mi><mi>i</mi></munder>' + ABS_R,
+            col: ABS_R, smooth: false },
+  };
+  let LOSS_KEY = LOSSES[CONFIG.loss] ? CONFIG.loss : 'mse';
+  let LI = LOSSES[LOSS_KEY];                 // info about the current loss
+  let LOSS = LI.f, OPT, LOSS_MIN, LOSS_MAX;
+
+  // The minimum, and the largest loss in the plotted box (for the color scale and the surface height)
+  function setLossMinimum() {
+    OPT = M.argmin(); LOSS_MIN = LOSS(OPT);
+    const n = NP() === 2 ? 40 : 16; let mx = 0;
+    const rec = (k, p) => { if (k === NP()) { mx = Math.max(mx, LOSS(p)); return; } for (let i = 0; i <= n; i++) { p[k] = RANGES[k][0] + i / n * (RANGES[k][1] - RANGES[k][0]); rec(k + 1, p); } };
+    rec(0, []);
+    LOSS_MAX = mx;
+  }
+
+  // ---------- The slice shown on the loss plot ----------
+  // PI, PJ: parameters on the horizontal and vertical axes; FIX: the one held fixed (3-parameter models).
+  let FIX = -1, PI = 0, PJ = 1;
+  function setSliceAxes() {
+    if (NP() === 2) { FIX = -1; PI = 0; PJ = 1; return; }
+    [PI, PJ] = [[1, 2], [2, 0], [1, 0]][FIX];     // A, when shown, is always on the vertical axis
+  }
+  const isSlice = () => FIX >= 0;
+  const sliceKey = () => `${MODEL_KEY}|${LOSS_KEY}|${FIX}|${FIX >= 0 ? state[FIX] : ''}`;
+  // a point on the loss plot: the current parameters with the two plotted ones replaced
+  const withPair = (u, v) => { const p = state.slice(); p[PI] = u; p[PJ] = v; return p; };
+
+  // ---------- Elements ----------
+  const lossCanvas = $('lossCanvas'), dataCanvas = $('dataCanvas'), tip = $('tip');
+  const resToggle = $('resToggle');
+  resToggle.checked = CONFIG.residualsOnAtStart;
+  let SL = [];          // slider/number box pairs
+
+  function buildSliders() {
+    const box = $('sliders'); box.innerHTML = ''; SL = [];
+    M.params.forEach((par, i) => {
+      const row = document.createElement('div'); row.className = 'slider-row';
+      row.innerHTML = `<label for="s${i}">${ML(par.ml)}</label><input type="range" id="s${i}">
+        <input type="number" id="n${i}" aria-label="${par.txt}"><div class="slider-cap" id="cap${i}"></div>`;
+      box.appendChild(row);
+      const s = row.querySelector('input[type=range]'), n = row.querySelector('input[type=number]');
+      s.addEventListener('input', () => { const p = state.slice(); p[i] = +s.value; userSet(p); });
+      n.addEventListener('input', () => { if (n.value !== '' && isFinite(+n.value)) { const p = state.slice(); p[i] = +n.value; userSet(p, i); } });
+      n.addEventListener('change', () => setState(state));
+      SL.push({ s, n });
+    });
+  }
+  function setSliderRanges() {
+    STEP = RANGES.map(stepFor);
+    DEC = STEP.map(s => Math.max(0, -Math.round(Math.log10(s))));
+    SL.forEach(({ s, n }, i) => {
+      s.min = n.min = RANGES[i][0]; s.max = n.max = RANGES[i][1]; s.step = n.step = STEP[i];
+      $('cap' + i).textContent = M.params[i].cap();
+    });
+    $('dataHint').textContent = M.dataHint();
+    $('xHead').textContent = M.xHead();
+    $('yhatHead').innerHTML = M.yhatHead;
+  }
+
+  // ---------- Viridis colormap ----------
+  const VIR = [[68,1,84],[72,35,116],[64,67,135],[52,94,141],[41,120,142],[32,144,140],[34,167,132],[68,190,112],[121,209,81],[189,222,38],[253,231,37]];
+  function viridis(t) {
+    t = Math.min(1, Math.max(0, t)) * (VIR.length - 1);
+    const i = Math.min(VIR.length - 2, Math.floor(t)), f = t - i, a = VIR[i], c = VIR[i + 1];
+    return [a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f, a[2] + (c[2] - a[2]) * f];
+  }
+  const LOG_LO = () => Math.log(Math.max(LOSS_MIN, 1e-12)), LOG_HI = () => Math.log(LOSS_MAX);
+
+  // ---------- Layout helpers ----------
+  const PAD = { l: 84, r: 30, t: 14, b: 50 };
+  function setupCanvas(cv) {
+    const dpr = window.devicePixelRatio || 1, rect = cv.getBoundingClientRect();
+    cv.width = Math.round(rect.width * dpr); cv.height = Math.round(rect.height * dpr);
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height, dpr };
+  }
+  function niceTicks(lo, hi, target) {
+    const raw = (hi - lo) / target, mag = 10 ** Math.floor(Math.log10(raw)), r = raw / mag;
+    const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+    const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+  function drawAxes(ctx, w, h, xr, yr, xLabel, yLabel, sx, sy, yticks) {
+    ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.fillStyle = '#555';
+    ctx.font = '12px -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.strokeRect(PAD.l + .5, PAD.t + .5, w - PAD.l - PAD.r, h - PAD.t - PAD.b);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const t of niceTicks(xr[0], xr[1], 6)) {
+      const x = sx(t); ctx.beginPath(); ctx.moveTo(x, h - PAD.b); ctx.lineTo(x, h - PAD.b + 5); ctx.stroke();
+      ctx.fillText(t.toLocaleString('en-US'), x, h - PAD.b + 7);
+    }
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const [t, lab] of (yticks || niceTicks(yr[0], yr[1], 6).map(t => [t, t.toLocaleString('en-US')]))) {
+      const y = sy(t); ctx.beginPath(); ctx.moveTo(PAD.l - 5, y); ctx.lineTo(PAD.l, y); ctx.stroke();
+      ctx.fillText(lab, PAD.l - 8, y);
+    }
+    ctx.fillStyle = '#333'; ctx.font = '13px -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(xLabel, PAD.l + (w - PAD.l - PAD.r) / 2, h - 10);
+    ctx.save(); ctx.translate(16, PAD.t + (h - PAD.t - PAD.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = 'middle'; ctx.fillText(yLabel, 0, 0); ctx.restore();
+  }
+
+  // ---------- Loss plot: contour view ----------
+  let L = null;      // cached contour image for the current slice
+  const N_LEVELS = CONFIG.contourLevels;
+  function buildLossBackground() {
+    const { ctx, w, h, dpr } = setupCanvas(lossCanvas);
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b, RX = RANGES[PI], RY = RANGES[PJ];
+    const sx = v => PAD.l + (v - RX[0]) / (RX[1] - RX[0]) * pw;
+    const sy = v => PAD.t + (1 - (v - RY[0]) / (RY[1] - RY[0])) * ph;
+    const ix = px => RX[0] + (px - PAD.l) / pw * (RX[1] - RX[0]);
+    const iy = py => RY[0] + (1 - (py - PAD.t) / ph) * (RY[1] - RY[0]);
+
+    // Log-spaced filled contour bands (like contourf, but log so the valley shows).
+    // A slice changes every time the fixed parameter moves, so it is computed at half resolution.
+    const res = isSlice() ? 0.5 : dpr;
+    const W = Math.max(2, Math.round(pw * res)), H = Math.max(2, Math.round(ph * res));
+    const lo = LOG_LO(), hi = LOG_HI();
+    const level = s => Math.floor((Math.log(s) - lo) / (hi - lo) * N_LEVELS);
+    const levels = new Int16Array(W * H);
+    const img = ctx.createImageData(W, H);
+    let best = Infinity, bu = 0, bv = 0;                    // best point in this slice
+    for (let j = 0; j < H; j++) {
+      const v = RY[1] - (j + .5) / H * (RY[1] - RY[0]);
+      for (let i = 0; i < W; i++) {
+        const u = RX[0] + (i + .5) / W * (RX[1] - RX[0]);
+        const e = LOSS(withPair(u, v));
+        if (e < best) { best = e; bu = u; bv = v; }
+        const k = Math.max(0, Math.min(N_LEVELS - 1, level(e)));
+        levels[j * W + i] = k;
+        const [r, g, bb] = viridis((k + .5) / N_LEVELS);
+        const p = 4 * (j * W + i); img.data[p] = r; img.data[p + 1] = g; img.data[p + 2] = bb; img.data[p + 3] = 255;
+      }
+    }
+    // thin contour lines at band edges
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = levels[j * W + i];
+      if ((i + 1 < W && levels[j * W + i + 1] !== k) || (j + 1 < H && levels[(j + 1) * W + i] !== k)) {
+        const p = 4 * (j * W + i);
+        img.data[p] = img.data[p] * .7 + 255 * .3; img.data[p + 1] = img.data[p + 1] * .7 + 255 * .3; img.data[p + 2] = img.data[p + 2] * .7 + 255 * .3;
+      }
+    }
+    const off = document.createElement('canvas'); off.width = W; off.height = H;
+    off.getContext('2d').putImageData(img, 0, 0);
+    L = { ctx, w, h, pw, ph, sx, sy, ix, iy, off, smooth: isSlice(), best: [bu, bv], key: sliceKey() + `|${w}x${h}` };
+  }
+
+  function drawStar(ctx, x, y, R, r) {
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 5, rad = k % 2 ? r : R;
+      ctx.lineTo(x + rad * Math.cos(a), y + rad * Math.sin(a));
+    }
+    ctx.closePath();
+  }
+  const fillStar = (ctx, x, y, R) => { drawStar(ctx, x, y, R, R * 0.42); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.stroke(); };
+  const hollowStar = (ctx, x, y, R) => { drawStar(ctx, x, y, R, R * 0.42); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.strokeStyle = '#222'; ctx.lineWidth = 0.9; ctx.stroke(); };
+
+  function drawContour() {
+    const r = lossCanvas.getBoundingClientRect();
+    if (!L || L.key !== sliceKey() + `|${r.width}x${r.height}`) buildLossBackground();
+    const { ctx, w, h, pw, ph, sx, sy, off } = L;
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = L.smooth;
+    ctx.drawImage(off, PAD.l, PAD.t, pw, ph);
+    drawAxes(ctx, w, h, RANGES[PI], RANGES[PJ], M.params[PI].label(), M.params[PJ].label(), sx, sy);
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    // minimum: for a slice, ★ = best point in the slice and ☆ = the overall minimum seen from above
+    if (isSlice()) { fillStar(ctx, sx(L.best[0]), sy(L.best[1]), 11); hollowStar(ctx, sx(OPT[PI]), sy(OPT[PJ]), 11); }
+    else fillStar(ctx, sx(OPT[PI]), sy(OPT[PJ]), 11);
+
+    // current point with guide lines
+    const cx = sx(state[PI]), cy = sy(state[PJ]);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, PAD.t); ctx.lineTo(cx, PAD.t + ph); ctx.moveTo(PAD.l, cy); ctx.lineTo(PAD.l + pw, cy); ctx.stroke();
+    ctx.setLineDash([]);
+    drawPath2D(ctx, gd.path.map(p => [sx(p[PI]), sy(p[PJ])]), CONFIG.gdPathColor);
+    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, 2 * Math.PI);
+    ctx.fillStyle = CONFIG.colors.marker; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.restore();
+
+    // color legend (log scale)
+    ctx.font = '11px -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const lx = PAD.l + 8, ly = PAD.t + 8, lw = 170, lh = 9;
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(lx - 4, ly - 4, lw + 8, lh + 22);
+    for (let k = 0; k < N_LEVELS; k++) {
+      const [r, g, b] = viridis((k + .5) / N_LEVELS);
+      ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`; ctx.fillRect(lx + k * lw / N_LEVELS, ly, lw / N_LEVELS + .5, lh);
+    }
+    ctx.fillStyle = '#333';
+    ctx.fillText('low ' + LI.name, lx, ly + lh + 8);
+    ctx.textAlign = 'right'; ctx.fillText('high (log scale)', lx + lw, ly + lh + 8);
+    if (isSlice()) {          // which slice this is
+      ctx.font = '12px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.textAlign = 'right';
+      const t = `${M.params[FIX].txt} fixed at ${fmt(state[FIX], DEC[FIX])}`, tw = ctx.measureText(t).width;
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(PAD.l + pw - tw - 14, PAD.t + 4, tw + 10, 20);
+      ctx.fillStyle = '#333'; ctx.fillText(t, PAD.l + pw - 9, PAD.t + 14);
+    }
+  }
+
+  // ---------- Data plot ----------
+  function drawData() {
+    const { ctx, w, h } = setupCanvas(dataCanvas);
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    const sx = x => PAD.l + (x - XR[0]) / (XR[1] - XR[0]) * pw;
+    const sy = y => PAD.t + (1 - (y - YR[0]) / (YR[1] - YR[0])) * ph;
+    ctx.clearRect(0, 0, w, h);
+
+    // grid
+    ctx.strokeStyle = '#efefed'; ctx.lineWidth = 1;
+    for (const t of niceTicks(YR[0], YR[1], 6)) { ctx.beginPath(); ctx.moveTo(PAD.l, sy(t)); ctx.lineTo(PAD.l + pw, sy(t)); ctx.stroke(); }
+    drawAxes(ctx, w, h, XR, YR, M.xLabel(), M.yLabel(), sx, sy);
+
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    const p = state;
+
+    // residuals
+    if (resToggle.checked) {
+      ctx.strokeStyle = CONFIG.colors.residual; ctx.lineWidth = 2.5;
+      for (let i = 0; i < N; i++) {
+        ctx.beginPath(); ctx.moveTo(sx(X[i]), sy(Y[i])); ctx.lineTo(sx(X[i]), sy(M.predict(p, X[i]))); ctx.stroke();
+      }
+    }
+    // model curve
+    ctx.strokeStyle = CONFIG.colors.model; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i <= 400; i++) { const x = XR[0] + i / 400 * (XR[1] - XR[0]), y = sy(M.predict(p, x)); i ? ctx.lineTo(sx(x), y) : ctx.moveTo(sx(x), y); }
+    ctx.stroke();
+    // predictions on the curve
+    if (resToggle.checked) {
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = CONFIG.colors.model; ctx.lineWidth = 1.5;
+      for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(sx(X[i]), sy(M.predict(p, X[i])), 3.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    }
+    // data
+    ctx.fillStyle = CONFIG.colors.data;
+    for (let i = 0; i < N; i++) { ctx.beginPath(); ctx.arc(sx(X[i]), sy(Y[i]), MODEL_KEY === 'line' ? 5.5 : 4.5, 0, 2 * Math.PI); ctx.fill(); }
+    ctx.restore();
+
+    // legend
+    ctx.font = '12px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    let lx = PAD.l + 12, ly = PAD.t + 14;
+    const items = [['dot', CONFIG.colors.data, 'data'], ['line', CONFIG.colors.model, MODEL_KEY === 'line' ? 'model ŷ = mx + b' : 'model (Gaussian)']];
+    if (resToggle.checked) items.push(['line', CONFIG.colors.residual, 'residuals']);
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(lx - 6, ly - 10, 150, items.length * 18 + 2);
+    for (const [kind, col, txt] of items) {
+      if (kind === 'dot') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx + 9, ly, 4.5, 0, 2 * Math.PI); ctx.fill(); }
+      else { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 18, ly); ctx.stroke(); }
+      ctx.fillStyle = '#333'; ctx.fillText(txt, lx + 26, ly); ly += 18;
+    }
+  }
+
+  // ---------- Loss vs. step ----------
+  const SUP = e => '10' + String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+  function logTicks(lo, hi) {       // ticks for a log axis from 10^lo to 10^hi
+    const t = []; for (let e = Math.ceil(lo); e <= Math.floor(hi); e++) t.push([10 ** e, SUP(e)]);
+    if (t.length >= 2) return t;
+    const out = []; for (let e = Math.floor(lo); e <= Math.ceil(hi); e++) for (const m of [1, 2, 5]) { const v = m * 10 ** e, l = Math.log10(v); if (l >= lo && l <= hi) out.push([v, fmtAuto(v)]); }
+    return out.length >= 2 ? out : [[10 ** lo, fmtAuto(10 ** lo)], [10 ** hi, fmtAuto(10 ** hi)]];
+  }
+  function drawHist() {
+    const cv = $('histCanvas'), { ctx, w, h } = setupCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+    const save = { ...PAD }; Object.assign(PAD, { l: 84, r: 30, t: 8, b: 40 });
+    const Ls = gd.losses.length ? gd.losses : [LOSS(state)];
+    let lmin = LOSS_MIN, lmax = 0; for (const v of Ls) { lmin = Math.min(lmin, v); lmax = Math.max(lmax, v); }
+    const lo = Math.log10(Math.max(lmin, 1e-300) * 0.8), hi = Math.log10(Math.max(lmax, lmin * 2) * 1.25);
+    const nmax = Math.max(10, Ls.length - 1);
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    const sx = i => PAD.l + i / nmax * pw, sy = v => PAD.t + (1 - (Math.log10(Math.max(v, 1e-300)) - lo) / (hi - lo)) * ph;
+    drawAxes(ctx, w, h, [0, nmax], [10 ** lo, 10 ** hi], 'step', LI.name, sx, sy, logTicks(lo, hi));
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = '#888'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(PAD.l, sy(LOSS_MIN)); ctx.lineTo(PAD.l + pw, sy(LOSS_MIN)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = CONFIG.colors.model; ctx.lineWidth = 2; ctx.beginPath();
+    const every = Math.max(1, Math.floor(Ls.length / 1000));
+    for (let i = 0; i < Ls.length; i += every) i ? ctx.lineTo(sx(i), sy(Ls[i])) : ctx.moveTo(sx(i), sy(Ls[i]));
+    ctx.lineTo(sx(Ls.length - 1), sy(Ls[Ls.length - 1])); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx(Ls.length - 1), sy(Ls[Ls.length - 1]), 4, 0, 2 * Math.PI);   // the current step
+    ctx.fillStyle = CONFIG.colors.marker; ctx.fill();
+    ctx.restore();
+    Object.assign(PAD, save);
+  }
+
+  // ---------- Readouts ----------
+  function updateReadouts() {
+    const p = state, s = LOSS(p);
+    $('eq').innerHTML = M.eqML(p);
+    $('sseVal').textContent = fmtAuto(s);
+    $('sseMin').innerHTML = fmtAuto(LOSS_MIN) + ' at ' + M.params.map((par, i) => ML(par.ml + '<mo>=</mo>' + MNUM(OPT[i], DEC[i]))).join(', ');
+
+    $('tableCard').style.display = resToggle.checked ? 'block' : 'none';
+    if (resToggle.checked) {
+      let rows = '';
+      const yd = M.yDec();
+      for (let i = 0; i < N; i++) {
+        const yh = M.predict(p, X[i]), r = Y[i] - yh;
+        rows += `<tr><td>${M.xFmt(X[i])}</td><td>${fmt(Y[i], yd)}</td><td>${fmt(yh, yd)}</td><td class="r">${fmt(r, yd)}</td><td>${fmtAuto(LOSS_KEY === 'mse' ? r * r : Math.abs(r))}</td></tr>`;
+      }
+      $('resBody').innerHTML = rows;
+      if (LOSS_KEY === 'linf') {      // bold the point with the largest error: it alone sets L∞
+        let k = 0; for (let i = 1; i < N; i++) if (Math.abs(Y[i] - M.predict(p, X[i])) > Math.abs(Y[k] - M.predict(p, X[k]))) k = i;
+        $('resBody').children[k].classList.add('worst');
+      }
+      $('resSum').textContent = fmtAuto(s);
+    }
+    if (isSlice()) $('sliceNote').innerHTML = `★ best point in this slice. ☆ overall minimum, seen from above: it lies in this slice only when ${ML(M.params[FIX].ml + '<mo>=</mo>' + MNUM(OPT[FIX], DEC[FIX]))}.`;
+  }
+
+  // ---------- State changes ----------
+  // Redraw everything from the current state (no rounding)
+  function render(fromBox) {
+    if ($('panel-tool').hidden || !SL.length) return;
+    SL.forEach(({ s, n }, i) => { s.value = state[i]; if (fromBox !== i) n.value = state[i].toFixed(DEC[i]); });
+    drawLoss(); drawData(); updateReadouts(); updateGDStatus(); drawHist();
+  }
+  // Set the point from the user's input: clamp to the plot, round to the slider step
+  function setState(p, fromBox) {
+    state = p.map((v, i) => snap(clampTo(v, RANGES[i]), STEP[i], DEC[i]));
+    render(fromBox);
+  }
+  // The user moved the point by hand: stop gradient descent and forget its path
+  function userSet(p, fromBox) { clearGD(); setState(p, fromBox); }
+
+  // ---------- Gradient descent (plain, fixed step size Δt) ----------
+  //   p ← p − Δt · ∇L(p)   for the chosen loss L (gradients are above)
+  const gd = { path: [], losses: [], running: false, msg: '', timer: null, last: 0, carry: 0 };
+  const dtIn = $('gdDt'), speedIn = $('gdSpeed');
+  speedIn.value = String(CONFIG.gdSpeed);
+  if (speedIn.value === '') speedIn.value = '20';
+
+  function gdStep() {
+    if (!gd.path.length) { gd.path = [state.slice()]; gd.losses = [LOSS(state)]; }
+    const dt = +dtIn.value;
+    if (!(dt > 0)) { gd.msg = 'warn:Set Δt to a positive number.'; return false; }
+    const p = gd.path[gd.path.length - 1], g = LI.grad(p);
+    const q = p.map((v, i) => v - dt * g[i]);
+    const k = gd.path.length;
+    const outside = q.some((v, i) => !isFinite(v) || v < RANGES[i][0] || v > RANGES[i][1]);
+    if (outside) {
+      gd.msg = 'warn:Left the plotted region (diverging?). Try a smaller Δt.';
+      gd.path.push(q.map((v, i) => clampTo(isFinite(v) ? v : p[i], RANGES[i])));
+      state = gd.path[gd.path.length - 1]; gd.losses.push(LOSS(state));
+      return false;
+    }
+    gd.path.push(q); gd.losses.push(LOSS(q)); state = q;
+    const stepLen = Math.hypot(...q.map((v, i) => (v - p[i]) / (RANGES[i][1] - RANGES[i][0])));
+    if (stepLen < CONFIG.gdTolerance) { gd.msg = `Converged after ${k} steps.`; return false; }
+    if (k >= M.maxSteps()) { gd.msg = `Stopped after ${k} steps (maximum).`; return false; }
+    gd.msg = '';
+    return true;
+  }
+  function tick(now) {
+    if (!gd.running) return;
+    const dt = Math.min(0.25, (now - gd.last) / 1000); gd.last = now;
+    gd.carry += dt * +speedIn.value;
+    let go = true;
+    while (gd.carry >= 1 && go) { gd.carry -= 1; go = gdStep(); }
+    render();
+    if (go) gd.timer = requestAnimationFrame(tick); else pauseGD();
+  }
+  function playGD() {
+    if (gd.running) return pauseGD();
+    if (gd.msg && gd.path.length) { gd.path = []; gd.losses = []; }   // finished: start again from here
+    gd.msg = ''; gd.running = true; gd.carry = 1; gd.last = performance.now();
+    $('gdPlay').textContent = '❚❚ Pause';
+    gd.timer = requestAnimationFrame(tick);
+  }
+  function pauseGD() {
+    gd.running = false; cancelAnimationFrame(gd.timer);
+    $('gdPlay').textContent = '▶ Play'; updateGDStatus();
+  }
+  function clearGD() { pauseGD(); gd.path = []; gd.losses = []; gd.msg = ''; }
+  function updateGDStatus() {
+    const k = Math.max(0, gd.path.length - 1);
+    let txt = `Step <b>${k}</b> &nbsp;·&nbsp; ${ML(LI.nameML + '<mo>=</mo><mn>' + fmtAuto(LOSS(state)) + '</mn>')}`;
+    if (gd.msg) txt += gd.msg.startsWith('warn:') ? ` &nbsp;<span class="warn">${gd.msg.slice(5)}</span>` : ` &nbsp;<b>${gd.msg}</b>`;
+    else if (!gd.path.length) txt += ' &nbsp;· Press Play to start from the red dot.';
+    $('gdStatus').innerHTML = txt;
+  }
+  $('gdPlay').addEventListener('click', playGD);
+  $('gdStep').addEventListener('click', () => {
+    pauseGD();
+    if (gd.msg && gd.path.length) { gd.path = []; gd.losses = []; gd.msg = ''; }
+    gdStep(); render();
+  });
+  $('gdClear').addEventListener('click', () => { clearGD(); render(); });
+  // collapsible box: closing it pauses gradient descent; opening it redraws the loss-vs-step plot
+  $('gdBox').addEventListener('toggle', () => { if ($('gdBox').open) drawHist(); else pauseGD(); });
+
+  // Path: a line through the iterates, a dot at each one, and an open circle at the start
+  function drawPath2D(ctx, pts, color) {
+    if (pts.length < 1) return;
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+    // one dot per gradient descent step (each dot is one iterate; crowded dots mean small steps)
+    ctx.beginPath();
+    for (const p of pts) { ctx.moveTo(p[0] + 2.2, p[1]); ctx.arc(p[0], p[1], 2.2, 0, 2 * Math.PI); }
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], 5, 0, 2 * Math.PI); ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+
+  resToggle.addEventListener('change', () => { drawData(); updateReadouts(); });
+  $('minBtn').addEventListener('click', () => {
+    // set exactly (no rounding) so the loss matches the true minimum
+    clearGD(); state = OPT.slice(); render();
+  });
+  $('resetBtn').addEventListener('click', () => userSet(START.slice()));
+
+  // ---------- Loss plot: surface view ----------
+  // Like MATLAB's surfc: the loss surface floats above a floor that shows its contour lines.
+  // For a 3-parameter model the surface is the current slice.
+  let VIEW = CONFIG.startView === 'surface' ? 'surface' : 'contour';
+  const G = CONFIG.surfaceGrid, BOX_H = 0.8;        // grid size; height of the 3-D box (floor is 1 x 1)
+  const view3 = { az: CONFIG.surfaceAzimuth * Math.PI / 180, el: CONFIG.surfaceElevation * Math.PI / 180 };
+  let surf = null, S3 = null;
+
+  function buildSurfaceGrid() {
+    const RX = RANGES[PI], RY = RANGES[PJ];
+    const pts = []; let best = Infinity, bi = 0;
+    for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) {
+      const u = RX[0] + i / G * (RX[1] - RX[0]), v = RY[0] + j / G * (RY[1] - RY[0]);
+      const e = LOSS(withPair(u, v)); pts.push({ u, v, e });
+      if (e < best) { best = e; bi = pts.length - 1; }
+    }
+    // same log color scale as the contour plot
+    const lg = LOG_LO(), hg = LOG_HI();
+    const colorOf = e => { const [r, g, bb] = viridis((Math.log(e) - lg) / (hg - lg)); return `rgb(${r | 0},${g | 0},${bb | 0})`; };
+    const quads = [];
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const a = j * (G + 1) + i, idx = [a, a + 1, a + G + 2, a + G + 1];
+      quads.push({ idx, color: colorOf(idx.reduce((t, k) => t + pts[k].e, 0) / 4) });
+    }
+
+    // Contour lines for the floor (marching squares), at the same log-spaced levels as the contour view
+    const NC = isSlice() ? 80 : 120, val = [];
+    for (let j = 0; j <= NC; j++) for (let i = 0; i <= NC; i++)
+      val.push(LOSS(withPair(RX[0] + i / NC * (RX[1] - RX[0]), RY[0] + j / NC * (RY[1] - RY[0]))));
+    const contours = [];
+    for (let k = 1; k < N_LEVELS; k++) {
+      const lev = Math.exp(lg + k / N_LEVELS * (hg - lg)), segs = [];
+      for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) {
+        const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        const z = c.map(([a, b]) => val[b * (NC + 1) + a] - lev);
+        const hits = [];
+        for (let e = 0; e < 4; e++) {
+          const z1 = z[e], z2 = z[(e + 1) % 4];
+          if ((z1 < 0) !== (z2 < 0)) {
+            const t = z1 / (z1 - z2), [a1, b1] = c[e], [a2, b2] = c[(e + 1) % 4];
+            hits.push([(a1 + t * (a2 - a1)) / NC - .5, (b1 + t * (b2 - b1)) / NC - .5]);
+          }
+        }
+        if (hits.length >= 2) segs.push([hits[0], hits[1]]);
+        if (hits.length === 4) segs.push([hits[2], hits[3]]);
+      }
+      contours.push({ segs, color: colorOf(lev) });
+    }
+    // height scale: the largest loss in the whole box, so the surface doesn't rescale as the slice moves
+    surf = { pts, quads, maxE: LOSS_MAX, contours, zLo: -CONFIG.surfaceLift * LOSS_MAX, best: pts[bi], key: sliceKey() };
+  }
+  const toU = v => (v - RANGES[PI][0]) / (RANGES[PI][1] - RANGES[PI][0]) - .5;
+  const toV = v => (v - RANGES[PJ][0]) / (RANGES[PJ][1] - RANGES[PJ][0]) - .5;
+  // height in the box: the floor (w = 0) sits below loss = 0 so the surface floats
+  const toW = e => (Math.min(e, surf.maxE) - surf.zLo) / (surf.maxE - surf.zLo) * BOX_H;
+
+  // Orthographic camera: turn by azimuth around the vertical axis, then tilt by elevation.
+  function project(u, v, w) {
+    const ca = Math.cos(view3.az), sa = Math.sin(view3.az), ce = Math.cos(view3.el), se = Math.sin(view3.el);
+    const x1 = u * ca - v * sa, y1 = u * sa + v * ca;
+    return [S3.cx + x1 * S3.k, S3.cy - (w * ce + y1 * se) * S3.k, -y1 * ce + w * se]; // [x, y, depth]
+  }
+
+  function setupSurface() {
+    const { ctx, w, h } = setupCanvas(lossCanvas);
+    const R = Math.hypot(.5, .5, BOX_H / 2);           // radius of a sphere around the box
+    const k = Math.min(w - 130, h - 60) / (2 * R);       // leave room for labels
+    S3 = { ctx, w, h, k, cx: w / 2 + 10, cy: h / 2 };
+  }
+
+  function drawSurface() {
+    if (!S3) setupSurface();
+    if (!surf || surf.key !== sliceKey()) buildSurfaceGrid();
+    const { ctx, w, h } = S3;
+    ctx.clearRect(0, 0, w, h);
+    S3.cy = h / 2 - 10 + (BOX_H / 2) * Math.cos(view3.el) * S3.k;   // keep the box centered as it tilts
+    const P = surf.pts.map(p => project(toU(p.u), toV(p.v), toW(p.e)));
+    const poly = (pts) => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); };
+    const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+    const zTicks = niceTicks(0, surf.maxE, 4);
+
+    // floor of the box
+    const C = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]];
+    const floor = C.map(([u, v]) => project(u, v, 0));
+    poly(floor); ctx.fillStyle = '#fafaf8'; ctx.fill(); ctx.strokeStyle = '#b8b8b5'; ctx.lineWidth = 1; ctx.stroke();
+
+    // back walls (the two walls meeting at the corner farthest from the viewer), with loss grid lines
+    let fi = 0; floor.forEach((c, i) => { if (c[2] < floor[fi][2]) fi = i; });
+    const nb = [(fi + 1) % 4, (fi + 3) % 4];
+    ctx.strokeStyle = '#e1e1de'; ctx.lineWidth = 1;
+    for (const t of zTicks) {
+      const wt = toW(t), A = project(C[fi][0], C[fi][1], wt);
+      for (const n of nb) seg(A, project(C[n][0], C[n][1], wt));
+    }
+    ctx.strokeStyle = '#c8c8c5';
+    for (const n of [fi, ...nb]) seg(project(C[n][0], C[n][1], 0), project(C[n][0], C[n][1], BOX_H));
+
+    // contour lines on the floor
+    ctx.lineWidth = 1.3;
+    for (const c of surf.contours) {
+      ctx.strokeStyle = c.color; ctx.beginPath();
+      for (const [a, b] of c.segs) { const p = project(a[0], a[1], 0), q = project(b[0], b[1], 0); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+      ctx.stroke();
+    }
+
+    // floor markers: minimum (★, plus ☆ for a slice) and the current point
+    const u = toU(state[PI]), v = toV(state[PJ]);
+    const bestUV = isSlice() ? [surf.best.u, surf.best.v] : [OPT[PI], OPT[PJ]];
+    const sm = project(toU(bestUV[0]), toV(bestUV[1]), 0);
+    fillStar(ctx, sm[0], sm[1], 8);
+    if (isSlice()) { const so = project(toU(OPT[PI]), toV(OPT[PJ]), 0); hollowStar(ctx, so[0], so[1], 8); }
+    const base = project(u, v, 0);
+    ctx.beginPath(); ctx.arc(base[0], base[1], 5, 0, 2 * Math.PI);
+    ctx.fillStyle = CONFIG.colors.marker; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+
+    // surface patches, far to near (painter's algorithm)
+    const order = surf.quads.map((q, n) => [n, (P[q.idx[0]][2] + P[q.idx[1]][2] + P[q.idx[2]][2] + P[q.idx[3]][2]) / 4]);
+    order.sort((a, b) => a[1] - b[1]);
+    ctx.lineJoin = 'round';
+    for (const [n] of order) {
+      const q = surf.quads[n];
+      poly(q.idx.map(k => P[k])); ctx.fillStyle = q.color; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = q.color; ctx.stroke();
+      if (CONFIG.surfaceMesh) { ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.stroke(); }
+    }
+    S3.P = P; S3.order = order;
+
+    // minimum on the surface (for a slice: the best point in the slice)
+    const st = project(toU(bestUV[0]), toV(bestUV[1]), toW(isSlice() ? surf.best.e : LOSS_MIN));
+    fillStar(ctx, st[0], st[1], 8);
+
+    // gradient descent path: on the floor (dark) and on the surface (light)
+    if (gd.path.length) {
+      drawPath2D(ctx, gd.path.map(p => project(toU(p[PI]), toV(p[PJ]), 0)), '#222');
+      drawPath2D(ctx, gd.path.map(p => project(toU(p[PI]), toV(p[PJ]), toW(LOSS(p)))), CONFIG.gdPathColor);
+    }
+
+    // drop line from the surface down to the floor, and the current point on the surface
+    const top = project(u, v, toW(LOSS(state)));
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = '#333'; ctx.lineWidth = 1.2; seg(base, top); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(top[0], top[1], 7, 0, 2 * Math.PI);
+    ctx.fillStyle = CONFIG.colors.marker; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+
+    // ---- labels ----
+    const c0 = project(0, 0, 0);
+    // Labels for one floor edge: offset perpendicular to the edge on screen, away from the box.
+    function labelEdge(at, ticks, name) {           // at(t) gives [u, v] on the edge for parameter value t
+      const ends = [at(ticks.lo), at(ticks.hi)].map(([u, v]) => project(u, v, 0));
+      let nx = -(ends[1][1] - ends[0][1]), ny = ends[1][0] - ends[0][0];
+      const d = Math.hypot(nx, ny) || 1; nx /= d; ny /= d;
+      const mid = [(ends[0][0] + ends[1][0]) / 2, (ends[0][1] + ends[1][1]) / 2];
+      if (nx * (mid[0] - c0[0]) + ny * (mid[1] - c0[1]) < 0) { nx = -nx; ny = -ny; }
+      // tick numbers stay horizontal; push them out far enough to clear the edge
+      ctx.font = '11px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillStyle = '#555';
+      let maxW = 0;
+      for (const t of ticks.list) {
+        const txt = t.toLocaleString('en-US'), tw = ctx.measureText(txt).width; maxW = Math.max(maxW, tw);
+        const off = 6 + (tw / 2) * Math.abs(nx) + 7 * Math.abs(ny);
+        const [u, v] = at(t), p = project(u, v, 0);
+        ctx.fillText(txt, p[0] + nx * off, p[1] + ny * off);
+      }
+      // axis name runs along the edge, just outside the tick numbers
+      const off = 6 + maxW * Math.abs(nx) + 14 * Math.abs(ny) + 12;
+      let ang = Math.atan2(ends[1][1] - ends[0][1], ends[1][0] - ends[0][0]);
+      if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;   // keep text upright
+      ctx.save(); ctx.translate(mid[0] + nx * off, mid[1] + ny * off); ctx.rotate(ang);
+      ctx.font = '12px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillStyle = '#333';
+      ctx.fillText(name, 0, 0); ctx.restore();
+    }
+    // label the floor edges nearest the viewer
+    const vE = project(0, -.5, 0)[2] > project(0, .5, 0)[2] ? -.5 : .5;   // horizontal parameter runs along v = vE
+    const uE = project(-.5, 0, 0)[2] > project(.5, 0, 0)[2] ? -.5 : .5;   // vertical parameter runs along u = uE
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const RX = RANGES[PI], RY = RANGES[PJ];
+    labelEdge(t => [toU(t), vE], { lo: RX[0], hi: RX[1], list: niceTicks(RX[0], RX[1], 4) }, M.params[PI].label());
+    labelEdge(t => [uE, toV(t)], { lo: RY[0], hi: RY[1], list: niceTicks(RY[0], RY[1], 4) }, M.params[PJ].label());
+
+    // loss axis on the leftmost vertical edge (as in MATLAB)
+    let li = 0; floor.forEach((c, i) => { if (c[0] < floor[li][0]) li = i; });
+    ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1;
+    seg(project(C[li][0], C[li][1], toW(0)), project(C[li][0], C[li][1], BOX_H));
+    ctx.font = '11px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillStyle = '#555'; ctx.textAlign = 'right';
+    for (const t of zTicks) {
+      const p = project(C[li][0], C[li][1], toW(t));
+      seg([p[0] - 4, p[1]], [p[0], p[1]]);
+      ctx.fillText(fmtAuto(t).replace(/\.0$/, ''), p[0] - 7, p[1]);
+    }
+    const zTop = project(C[li][0], C[li][1], BOX_H);
+    ctx.font = '12px -apple-system, Segoe UI, Roboto, sans-serif'; ctx.fillStyle = '#333'; ctx.textAlign = 'center';
+    ctx.fillText(LI.name, zTop[0], zTop[1] - 12);
+    if (isSlice()) {
+      ctx.textAlign = 'left';
+      ctx.fillText(`Slice: ${M.params[FIX].txt} fixed at ${fmt(state[FIX], DEC[FIX])}`, 8, 14);
+    }
+  }
+
+  // Which parameters are under screen point (px, py)? The nearest surface patch wins; otherwise the floor.
+  function pickSurface(px, py) {
+    if (!S3 || !S3.P) return null;
+    const P = S3.P;
+    for (let n = S3.order.length - 1; n >= 0; n--) {
+      const q = surf.quads[S3.order[n][0]].idx;
+      for (const tri of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+        const [a, b, c] = tri.map(k => P[k]);
+        const det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(det) < 1e-9) continue;
+        const l1 = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / det;
+        const l2 = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / det;
+        const l3 = 1 - l1 - l2;
+        if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) {
+          const [A, B, Cc] = tri.map(k => surf.pts[k]);
+          return withPair(l1 * A.u + l2 * B.u + l3 * Cc.u, l1 * A.v + l2 * B.v + l3 * Cc.v);
+        }
+      }
+    }
+    // the floor is a parallelogram on screen: solve for (u, v)
+    const O = project(0, 0, 0), Eu = project(1, 0, 0), Ev = project(0, 1, 0);
+    const ax = Eu[0] - O[0], ay = Eu[1] - O[1], bx = Ev[0] - O[0], by = Ev[1] - O[1];
+    const det = ax * by - ay * bx;
+    if (Math.abs(det) < 1e-9) return null;
+    const u = ((px - O[0]) * by - (py - O[1]) * bx) / det, v = (ax * (py - O[1]) - ay * (px - O[0])) / det;
+    if (Math.abs(u) > .5 || Math.abs(v) > .5) return null;
+    const RX = RANGES[PI], RY = RANGES[PJ];
+    return withPair(RX[0] + (u + .5) * (RX[1] - RX[0]), RY[0] + (v + .5) * (RY[1] - RY[0]));
+  }
+
+  function drawLoss() { if (VIEW === 'surface') drawSurface(); else drawContour(); }
+
+  // click / drag on loss plot
+  let dragging = false, rot = null;
+  function pointerParams(e) {
+    const rect = lossCanvas.getBoundingClientRect();
+    return { px: e.clientX - rect.left, py: e.clientY - rect.top };
+  }
+  function inPlot(px, py) { return L && px >= PAD.l && px <= PAD.l + L.pw && py >= PAD.t && py <= PAD.t + L.ph; }
+  const contourPoint = (px, py) => withPair(L.ix(px), L.iy(py));
+  function showTip(px, py, p) {
+    tip.style.display = 'block';
+    tip.textContent = M.params.map((par, i) => `${par.txt} = ${fmt(p[i], Math.max(0, DEC[i] - 1))}`).join(', ') + `, ${LI.name} = ${fmtAuto(LOSS(p))}`;
+    const box = lossCanvas.getBoundingClientRect();
+    const tx = Math.min(px + 14, box.width - tip.offsetWidth - 4);
+    tip.style.left = tx + 'px'; tip.style.top = Math.max(0, py - 30) + 'px';
+  }
+  lossCanvas.addEventListener('pointerdown', e => {
+    const { px, py } = pointerParams(e);
+    if (VIEW === 'surface') {
+      // drag = rotate; a click without moving = pick that point
+      rot = { x: px, y: py, az: view3.az, el: view3.el, moved: false };
+      lossCanvas.setPointerCapture(e.pointerId); lossCanvas.classList.add('rotating');
+      return;
+    }
+    if (!inPlot(px, py)) return;
+    dragging = true; lossCanvas.setPointerCapture(e.pointerId);
+    userSet(contourPoint(px, py));
+  });
+  lossCanvas.addEventListener('pointermove', e => {
+    const { px, py } = pointerParams(e);
+    if (VIEW === 'surface') {
+      if (rot) {
+        const dx = px - rot.x, dy = py - rot.y;
+        if (Math.hypot(dx, dy) > 4) rot.moved = true;
+        if (rot.moved) {
+          view3.az = rot.az - dx * 0.01;
+          view3.el = Math.min(Math.PI / 2 - 0.02, Math.max(0.02, rot.el + dy * 0.01));
+          tip.style.display = 'none'; drawSurface(); return;
+        }
+      }
+      const hit = pickSurface(px, py);
+      if (hit) showTip(px, py, hit); else tip.style.display = 'none';
+      return;
+    }
+    if (dragging) userSet(contourPoint(px, py));
+    if (inPlot(px, py)) showTip(px, py, contourPoint(px, py));
+    else tip.style.display = 'none';
+  });
+  const endDrag = e => {
+    if (VIEW === 'surface' && rot) {
+      if (!rot.moved && e.type === 'pointerup') {
+        const { px, py } = pointerParams(e), hit = pickSurface(px, py);
+        if (hit) userSet(hit);
+      }
+      rot = null; lossCanvas.classList.remove('rotating');
+    }
+    dragging = false;
+  };
+  lossCanvas.addEventListener('pointerup', endDrag);
+  lossCanvas.addEventListener('pointercancel', endDrag);
+  lossCanvas.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+
+  // ---------- Hints that depend on the view and the model ----------
+  function setHints() {
+    const slice = isSlice();
+    $('lossHint').textContent = VIEW === 'surface'
+      ? `Drag to rotate. Click the surface or the floor to choose a point. ${slice ? '★ best point in this slice, ☆ overall minimum.' : '★ marks the minimum.'}`
+      : slice ? 'A slice through the red dot: one parameter is held fixed at its current value. Click or drag to set the other two. ★ best point in this slice, ☆ overall minimum.'
+              : 'Click or drag anywhere to choose a slope and intercept. ★ marks the minimum.';
+    $('sliceNote').style.display = slice ? '' : 'none';
+    lossCanvas.setAttribute('aria-label', slice
+      ? `Loss on a slice with ${M.params[FIX].txt} fixed, over ${M.params[PI].txt} and ${M.params[PJ].txt}`
+      : 'Loss plot over slope m and intercept b');
+  }
+
+  // view switch
+  function setView(v) {
+    VIEW = v;
+    $('viewContour').setAttribute('aria-pressed', v === 'contour');
+    $('viewSurface').setAttribute('aria-pressed', v === 'surface');
+    lossCanvas.classList.toggle('surface', v === 'surface');
+    setHints();
+    redrawAll();
+  }
+  $('viewContour').addEventListener('click', () => setView('contour'));
+  $('viewSurface').addEventListener('click', () => setView('surface'));
+
+  // "Hold fixed" choice for a slice
+  function buildSliceOpts() {
+    const box = $('sliceOpts');
+    if (!isSlice()) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = '';
+    box.innerHTML = 'Hold fixed: ' + M.params.map((par, i) =>
+      `<label><input type="radio" name="fix" value="${i}" ${i === FIX ? 'checked' : ''}> ${ML(par.ml)}</label>`).join('');
+    box.querySelectorAll('input').forEach(el => el.addEventListener('change', () => {
+      FIX = +el.value; setSliceAxes(); setHints(); redrawAll();
+    }));
+  }
+
+  // loss switch
+  const lossSel = $('lossSel');
+  for (const [key, info] of Object.entries(LOSSES)) {
+    const o = document.createElement('option'); o.value = key; o.textContent = info.menu; lossSel.appendChild(o);
+  }
+  function setLoss(key) {
+    LOSS_KEY = key; LI = LOSSES[key]; LOSS = LI.f; lossSel.value = key;
+    setLossMinimum();
+    clearGD();
+    dtIn.value = M.dt(key);
+    const n = ML(LI.nameML);
+    const args = M.params.map(p => p.ml).join('<mo>,</mo>');
+    $('lossFormula').innerHTML = ML(LI.nameML + PO + args + PC + '<mo>=</mo>' + LI.formula, true) + ', &nbsp;where ' + ML(M.residML);
+    $('lossName1').innerHTML = n; $('lossName2').innerHTML = 'min ' + n;
+    $('lastCol').innerHTML = ML(LI.col);
+    $('footLabel').innerHTML = ML(LI.nameML + '<mo>=</mo>' + LI.formula, true);
+    $('tableHint').innerHTML = key === 'linf'
+      ? `${n} is the largest number in the last column (in bold): only the worst point counts.`
+      : `${n} is the average of the last column.`;
+    $('gdNote').innerHTML = LI.smooth ? ''
+      : `${n} has corners, so at those points it has no gradient; gradient descent uses a subgradient instead. With a fixed ${ML('<mi mathvariant="normal">Δ</mi><mi>t</mi>')} it never settles exactly: it ends up bouncing around the minimum.`;
+    L = null; surf = null;
+    redrawAll();
+  }
+  lossSel.addEventListener('change', () => setLoss(lossSel.value));
+
+
+  // set up the model
+  function setModel(key) {
+    MODEL_KEY = key; M = MODELS[key];
+    M.setup(); N = X.length;
+    buildSliders(); setSliderRanges();
+    state = START.slice();
+    FIX = Math.max(0, M.params.findIndex(p => p.key === CONFIG.gauss.sliceFixed));
+    setSliceAxes(); buildSliceOpts();
+    $('intro').innerHTML = M.intro;
+    setHints();
+    setLoss(LOSS_KEY);
+  }
+
+
+  // ---------- Init / resize ----------
+  function redrawAll() {
+    L = null; S3 = null;
+    if (VIEW === 'surface') setupSurface();
+    render();
+  }
+  let rt = null;
+  new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(redrawAll, 60); }).observe(lossCanvas);
+  lossCanvas.classList.toggle('surface', VIEW === 'surface');
+  $('viewContour').setAttribute('aria-pressed', VIEW === 'contour');
+  $('viewSurface').setAttribute('aria-pressed', VIEW === 'surface');
+  setModel('gauss');
+})();
+</script>
+</body>
+</html>

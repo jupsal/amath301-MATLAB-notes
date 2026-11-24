@@ -1,0 +1,376 @@
+# Regression: the line of best fit {#sec-regression}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 20 PREP: Regression: line of best fit]({{< var prep.lesson20 >}}).
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Recognize that interpolants are only reliable within the range of the data.
+- Identify whether interpolation or regression is more appropriate for a given dataset and modeling goal.
+- Distinguish between interpolation and extrapolation, and identify which task is being performed for a given dataset and prediction target.
+- Define and calculate residuals and MSE loss for a given model and dataset.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Use `polyfit` to find the best-fit polynomial (including the line of best fit) for a dataset and interpret the resulting coefficients in context.
+- Plot a regression model against data using `polyval` or an anonymous function.
+:::
+
+## Modeling the trend {#sec-modeling-trend}
+
+::: {.motivation}
+An interpolant follows every data point, including its errors. Often we want a simpler function that captures the overall trend of the data instead. Finding the best such function is one of the most common tasks in science, engineering, and statistics.
+:::
+
+Ana Mari Cauce was the president of UW from 2015 to 2025. Her salary for 2018
+through 2024 is [public](https://fiscal.wa.gov/Staffing/Salaries), like that of
+every Washington State employee (including your professors – have fun):
+
+```matlab
+year = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+salary = [710000, 786140, 796400, 859700, 882100, 912500, 961900];
+```
+
+A cubic spline (@sec-cubic-splines) passes through every point, but its wiggles don't make sense for salary data: a salary doesn't speed up and slow down within a year.
+
+![The salary data with a cubic spline interpolant. The spline bends sharply between 2018 and 2019 and flattens out between 2019 and 2020.](../figures/regression_salary_spline.png){#fig-salary-spline fig-alt="Salary  versus year, 2018 to 2024. Seven black data points increase from 710 to about 962. A dashed orange cubic spline passes through all of them, rising steeply from 2018, leveling off between 2019 and 2020, then rising again, with smaller bends after that."}
+
+The salary increases at a roughly constant rate each year, so a line is a better model:
+$$
+y(x) = mx + b.
+$$
+
+A first guess is the line through the first and last data points, $(2018, 710000)$ and $(2024, 961900)$. Its slope is
+$$
+m = \frac{961900 - 710000}{2024 - 2018} = \frac{251900}{6} \approx 41983,
+$$
+so $y = 41983(x - 2018) + 710000 = 41983x - 84011694$.
+
+The slope has units of dollars per year: the model says she got a \$41,983 raise every year. The $y$-intercept says her salary in the year 0 was $-\$84{,}011{,}694$, which makes no sense. To make the model easier to interpret, use a new variable for the years since 2018:
+$$
+X = x - 2018, \qquad y = 41983X + 710000.
+$$
+Now the intercept means something: her salary in 2018 ($X = 0$) was about \$710,000. Centering the data like this also makes finding the best model easier numerically (more on this later).
+
+```matlab
+X = year - 2018;            % years since 2018
+m = 41983;                  % slope
+b = 710000;                 % y-intercept
+y = @(x) m*x + b;           % the model, as an anonymous function
+plot(X, salary, 'o', 'linewidth', 4)
+hold on
+plot(X, y(X), 'linewidth', 3)
+```
+
+This line matches the trend and goes through the first and last points (by design). To find the *best* line, we need a way to measure how good a line is.
+
+:::: {.callout-tip collapse="true"}
+## Practice: modeling the salary data
+
+1. A cubic spline predicts her salary in 2017 (the year before the data starts) to be \$381,164. Is this reasonable, given that she was the president of UW in 2017?
+
+   a. Yes: the spline passes through all the data points exactly, so its predictions are trustworthy.
+   b. Yes: \$381,164 is a reasonable salary for the UW president based on the data.
+   c. No: she would have had to get a \$330,000 raise in one year, which is implausible.
+   d. No: splines created with `interp1` can never make predictions outside the range of the data.
+
+2. Using $y = 41983X + 710000$, what is the error, $|\text{predicted} - \text{true}|$, in 2021, when her actual salary was \$859,700?
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option c. Option d is false: `interp1` with `'spline'` does extrapolate (@sec-interp-outside), it just isn't reliable there.
+2. 2021 is $X = 3$, so the prediction is $41983 \cdot 3 + 710000 = 835949$ and the error is $|835949 - 859700| = 23751$.
+:::
+::::
+
+## Residuals and loss functions {#sec-loss-functions}
+
+For a data point $(X_k, y_k)$, $y_k$ is the actual value and the model gives a **prediction**
+$$
+\hat y_k = m X_k + b.
+$$
+The symbol $\hat y$ is read "y hat." In this class, variables with hats are predicted values.
+
+The **residual** (or residual error) at data point $k$ is the difference between the prediction and the actual value:
+$$
+r_k = \hat y_k - y_k.
+$$
+Residuals only exist where we have data: without a true $y$ value, there is nothing to compare to.
+
+![The residuals (red) of the trend line through the first and last data points. Each residual is the vertical distance between a data point and the model's prediction at that $X$.](../figures/regression_salary_residuals.png){#fig-salary-residuals fig-alt="Salary versus years from 2018. A blue line runs from 710 at year 0 to about 962 at year 6. Black data points and open blue circles on the line mark the predictions. Red vertical segments connect each data point to its prediction. The longest are at years 1 and 3, where the data is above the line; at years 0 and 6 there is no residual."}
+
+A **loss function** (also called an error function or a cost function) combines all $N$ residuals into one number that measures how far the model is from the data. The smaller the loss, the better the fit. A good loss function:
+
+- is zero exactly when the model goes through every data point (a perfect fit),
+- is positive otherwise, whether the model is too high or too low, and
+- doesn't get smaller when a data point moves farther from the model.
+
+These rules don't determine a unique loss function. The three most common are below.
+
+:::{.callout-note}
+Two new words are used in the table below:
+
+- **Noise** is a (usually) small, unpredictable variation in the data, from measurement error or other factors we can't account for.
+- An **outlier** is a data point that doesn't match the trend of the rest of the data. It can come from something the model doesn't account for (for example, a one-time bonus) or from a large amount of noise. Most of our examples won't have significant outliers.
+:::
+
+| Name | Formula | Notes |
+|:---|:---|:---|
+| Max error | $E_{\max} = \max\limits_{k} \lvert \hat y_k - y_k \rvert$ | Only the worst residual counts, so one outlier can make it large. |
+| $L^1$ error (average error) | $E_1 = \dfrac{1}{N}\sum\limits_{k=1}^{N} \lvert \hat y_k - y_k \rvert$ | Averages all residuals, so a single outlier matters less. |
+| Root-mean-square (RMS) error, $L^2$ error | $E_{\text{RMS}} = \sqrt{\dfrac{1}{N}\sum\limits_{k=1}^{N} \lvert \hat y_k - y_k \rvert^2}$ | Squaring makes large residuals count more than in $L^1$, but averaging makes it less sensitive to outliers than max error. |
+
+: Three common loss functions. {#tbl-loss-functions}
+
+## Minimum and minimizer {#sec-minimizer}
+
+The best model is the one with the smallest loss. For a function $f$:
+
+- the **minimum** is its smallest value, and
+- the **minimizer** is the input where the smallest value occurs.
+
+For example, $f(x) = (x - 1)^2$ has minimum $0$ at the minimizer $x = 1$.
+
+For the line $y = mX + b$, the loss is a function of two variables, $E(m, b)$,
+because we can only change the slope and the intercept. 
+
+:::{.callout-warning}
+## Common mistake- why isn't the loss a function of $X$, the input, or $y$, the output?
+In general, the loss does depend on the inputs and outputs. We are approaching
+this problem by thinking about the data as already existing, independent of our
+model. Once we have a given dataset, all we can do is choose how we model it.
+This means we can't change the inputs ($X$) and the outputs ($y$). All we can
+change is the slope ($m$) and y-intercept ($b$) of our model. 
+:::
+
+The minimizer of $E(m,b)$ is a pair of numbers $(m, b)$: that is the model we
+want because it has the least possible error for this model. Different loss
+functions have different minimizers, so they give different "best" models.
+
+In this class, we use RMS error with one simplification. The square root is an
+increasing function, so $\sqrt{g(x)}$ and $g(x)$ have the same minimizer.
+
+![$\sqrt{g(x)}$ and $g(x) = (x - 3)^2 + 4$ have different minimums (2 and 4) but the same minimizer, $x = 3$.](../figures/sqrt_same_minimizer.png){#fig-sqrt-minimizer fig-alt="Two curves for x from -2 to 7. The dashed blue parabola g(x) has its lowest point at (3, 4). The solid black curve, the square root of g(x), is flatter and has its lowest point at (3, 2). A red dashed vertical line at x = 3 passes through both lowest points and is labeled minimizer x = 3."}
+
+So instead of the RMS error, we minimize the **mean-squared error (MSE)**:
+$$
+E_{\text{MSE}} = \frac{1}{N}\sum_{k=1}^{N} (\hat y_k - y_k)^2 = \frac{1}{N}\sum_{k=1}^{N} r_k^2.
+$$
+
+**Regression** is the task of finding the model that minimizes a loss function.
+The line that minimizes the MSE is the **line of best fit**, also called the
+least-squares line or regression line.  Regression is the focus of most of the
+rest of the quarter. We will start with a built-in tool for finding the best-fit
+line, then learn how we can do it ourselves (@sec-minimizing-loss) by minimizing
+the loss ourselves. This allows us to fit more complex models to data. 
+
+## Best-fit polynomials with `polyfit` {#sec-polyfit}
+We begin finding the best-fit line with `polyfit`. 
+
+[`p = polyfit(x, y, n)`](https://www.mathworks.com/help/matlab/ref/polyfit.html) finds the polynomial of degree `n` that best fits the data `x` and `y`: the one that minimizes the MSE. Use `n = 1` for a line, `n = 2` for a quadratic, and so on. The output `p` is an array of the polynomial's coefficients, **highest power first**. For a line, `p(1)` is the slope $m$ and `p(2)` is the intercept $b$.
+
+```matlab
+X = year - 2018;
+p = polyfit(X, salary, 1);
+m = p(1)
+b = p(2)
+```
+
+``` {.output}
+m =
+
+   3.9076e+04
+
+
+b =
+
+   7.2688e+05
+```
+
+The best-fit line is $\hat y = 39076X + 726879$: a salary of about \$726,879 in
+2018 and a raise of about \$39,076 per year.
+
+To check that it's better than our first guess, compute the MSE of both lines
+(smaller error/loss means better model):
+
+```matlab
+N = length(salary);
+y = @(x) 41983*x + 710000;          % first guess
+MSE_1 = 1/N * sum((y(X) - salary).^2)
+
+yhat = @(x) p(1)*x + p(2);          % best-fit line
+MSE_best = 1/N * sum((yhat(X) - salary).^2)
+```
+
+``` {.output}
+MSE_1 =
+
+   2.5844e+08
+
+
+MSE_best =
+
+   1.5810e+08
+```
+
+![The first-guess trend line and the best-fit line from `polyfit`. The best-fit line starts higher, at about \$727,000, and is slightly less steep.](../figures/regression_salary_best_fit.png){#fig-salary-best-fit fig-alt="Salary versus years from 2018, with the seven data points. A dashed blue line goes through the first and last points. A solid orange best-fit line starts at about 727 at year 0, above the first point, and ends near 961 at year 6. The two lines are close; the best-fit line passes nearer to the points at years 1 and 3."}
+
+### Evaluating the polynomial with `polyval` {#sec-polyval}
+
+`polyval(p, x)` evaluates the polynomial with coefficients `p` at `x`. It works for any degree, so we don't have to write out the polynomial:
+
+```matlab
+p2 = polyfit(X, salary, 2);                   % best-fit quadratic
+X_fine = linspace(0, 6, 100);
+plot(X_fine, polyval(p2, X_fine), 'linewidth', 3)
+```
+
+For a line, `polyval(p, X)` and `p(1)*X + p(2)` are the same.
+
+::: {.callout-note appearance="simple"}
+Increasing the degree always lowers the MSE on the data, but it doesn't always give a better model. A high-degree polynomial (for example, degree 10) can wiggle through the noise, just like an interpolant, and is usually a poor model between and beyond the data. We will explore this more when we learn about *overfitting.*
+:::
+
+:::: {.callout-tip collapse="true"}
+## Practice: the best-fit line
+
+1. Using $\hat y = 39076X + 726879$, what does the model predict for her salary in 2025?
+2. The model predicts \$922,259 in 2023. Her actual salary was \$912,500. What is the absolute value of the residual?
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. 2025 is $X = 7$: $39076 \cdot 7 + 726879 = 1{,}000{,}411$, about \$1,000,411. (With the unrounded coefficients from `polyfit`, \$1,000,408.57.) She stepped down partway through 2025, so this won't match her actual salary.
+2. $|922259 - 912500| = 9759$.
+:::
+::::
+
+## Interpolation vs. extrapolation {#sec-interp-vs-extrap}
+
+We now have two ways to model data, and two tasks to use them for:
+
+- **Interpolation:** predicting values *between* data points (inside the range of the data).
+- **Extrapolation:** predicting values *outside* the range of the data, such as her salary in 2025.
+
+| | Interpolating function (`interp1`) | Regression (`polyfit`) |
+|:---|:---|:---|
+| Goes through every data point? | Yes | Usually not |
+| Noisy data | Follows the noise | Follows the trend, averaging out the noise |
+| Interpolation | Good when the data is trustworthy | Good when the data is noisy or follows a known trend |
+| Extrapolation | Unreliable: not designed to work outside the data | Can work if the model matches the trend, but less reliable the farther you go |
+
+: Interpolating functions vs. regression. {#tbl-interp-vs-regression}
+
+Neither is always better. The choice depends on the data (trustworthy or noisy) and the goal. For the salary data, the spline's 2017 prediction is implausible, while the line's is reasonable. 
+
+:::: {.callout-tip collapse="true"}
+## Practice: interpolation or extrapolation?
+
+We have temperature data at 10am, 12pm, 2pm, 4pm, and 6pm. To estimate the temperature at 9am, 5pm, and 8pm, which task is each?
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+9am: extrapolation. 5pm: interpolation. 8pm: extrapolation. Only 5pm is between data points (4pm and 6pm).
+:::
+::::
+
+::::: {.exercise}
+### Exercise: Fitting plutonium data {#sec-ex-plutonium}
+
+**Lesson files:** [Lesson_20_plutonium_fits.m (starter)](../files/Lesson_20_plutonium_fits.m) · [Lesson_20_plutonium_fits.m (completed)](../files/Lesson_20_plutonium_fits_Completed.m) · [plutonium.csv](../files/plutonium.csv)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize that interpolants are only reliable within the range of the data.
+- Identify whether interpolation or regression is more appropriate for a given dataset and modeling goal.
+- Distinguish between interpolation and extrapolation, and identify which task is being performed for a given dataset and prediction target.
+- Use `polyfit` to find the best-fit polynomial (including the line of best fit) for a dataset and interpret the resulting coefficients in context.
+- Plot a regression model against data using `polyval` or an anonymous function.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+The file `plutonium.csv` contains measurements of the mass of a sample of plutonium-239 that started at 100 kg, taken over 40 years. Measurements were scheduled once a year, but some years are missing (no measurement was taken). The data is also noisy: plutonium-239 decays smoothly, but measurement error makes the recorded mass jump around a little from year to year.
+
+The tasks mostly use `interp1` and `polyfit`. The important part is the discussion: which is the best way to fit this data, and why?
+
+- **Task 0 (done in class):** Load and view the data (@sec-loading-data). Remove the `NaN`s using `rmmissing`. Save the times to `t` and the mass to `P`. Plot the data using markers.
+- **Task 1:** Discuss: what is the purpose of an interpolating function here? Fit the data with a cubic spline interpolant, and add a smooth plot of it to the figure. Is the spline a good model? What's happening?
+- **Task 2:** Use `polyfit` to create a line of best fit. Use `polyval` to add it to the figure.
+- **Task 3:** Discuss: which model is better for this data, and why? How does noise affect the models?
+- **Task 4:** Plot the cubic spline and the line of best fit for $t \in [0, 45]$, to predict the mass 45 years after the experiment began.
+- **Task 5:** Discuss Task 4: what is it called when we predict outside the range of the data? Which model is better for this, and why?
+- **Task 6:** Display the coefficients of the line of best fit. What do they mean?
+
+**Optional:**
+
+- **Task 7:** Use `fzero` on the line of best fit to approximate when the mass of plutonium reaches 0.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- An interpolant could predict the mass at times without data, such as the missing years.
+- The spline is a poor model here: it reproduces the noise, so it bends up in places, as if the plutonium mass increased. Regression follows the trend instead.
+- Predicting at $t = 45$ is extrapolation. The line of best fit continues the trend. The spline's prediction depends on the last few noisy data points, so it isn't reliable.
+- `p(1)` is the change in mass per year (negative: the sample is decaying) and `p(2)` is the predicted mass at $t = 0$ (the sample started at 100 kg).
+
+**Common mistakes**
+
+- Plotting the spline only at the data times instead of on a fine grid.
+- Plotting `polyfit`'s output `p` instead of the model: use `polyval(p, t_fine)`.
+:::
+::::
+:::::
+
+::::: {.exercise}
+### Exercise: Stopping distance vs. speed {#sec-ex-braking}
+
+**Lesson files:** [Lesson_20_braking.m (starter)](../files/Lesson_20_braking.m) · [Lesson_20_braking.m (completed)](../files/Lesson_20_braking_Completed.m)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Distinguish between interpolation and extrapolation, and identify which task is being performed for a given dataset and prediction target.
+- Define and calculate residuals and MSE loss for a given model and dataset.
+- Use `polyfit` to find the best-fit polynomial (including the line of best fit) for a dataset and interpret the resulting coefficients in context.
+- Plot a regression model against data using `polyval` or an anonymous function.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+So far, every regression model has been a line. What if the data doesn't follow a linear relationship?
+
+When you press the brakes, a car doesn't stop immediately. How far it goes, the stopping distance, depends on the tires, how wet the road is, and so on. As a tire manufacturer, we want models of stopping distance (ft) as a function of speed (mph), to design tires that stop in a shorter distance. The starter code has the data.
+
+- **Task 1:** Create and plot a degree-1 fit for stopping distance as a function of speed.
+- **Task 2:** Discuss: are there places where the linear fit predicts a non-physical stopping distance? Do you see curvature? Might another function fit better?
+- **Task 3:** Create and plot a degree-2 fit for stopping distance as a function of speed.
+- **Task 4:** Discuss: does this model resolve the issues from Task 2?
+- **Task 5:** Calculate the MSE for both fits. Which is lower?
+
+**Optional:**
+
+- **Task 6:** If the quadratic model is better than the line, why not keep increasing the degree? Create and plot a degree-10 model. Is it good for interpolation? For extrapolation? Compare it to a cubic spline.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- `polyfit(speed, dist, 2)` fits a quadratic: `polyfit` isn't limited to lines.
+- The MSE is `1/N * sum((polyval(p, speed) - dist).^2)`. The quadratic has a lower MSE than the line.
+- A higher degree always lowers the MSE on the data, but a degree-10 model wiggles between the data points and is unreliable for extrapolation, much like a spline.
+
+**Common mistakes**
+
+- Reading the coefficients in the wrong order: `p(1)` multiplies the *highest* power.
+- Computing the MSE with `sum` but forgetting to divide by $N$, or forgetting the `.^2`.
+- Plotting the quadratic only at the data points, so it looks like straight lines. Use a fine grid.
+:::
+::::
+:::::

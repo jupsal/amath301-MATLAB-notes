@@ -1501,7 +1501,7 @@ $$
 :::
 
 ::: {.checkpoint}
-{{< var checkpoints.HW6 >}} covers up through here.
+{{< var checkpoints.HW7 >}} covers up through here.
 :::
 
 ::: {.checkpoint}

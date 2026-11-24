@@ -6,6 +6,7 @@ project:
     - "files/*.m"
     - "figures/*"
     - "files/*.csv"
+    - "files/*.html"
 
 book:
   title: "AMATH 301 Course Notes"
@@ -44,7 +45,9 @@ book:
 
     - part: "Data science (Exam 3)"
       chapters:
-        - data-science/index.qmd
+        - data-science/interpolation.qmd
+        - data-science/regression.qmd
+        - data-science/minimizing-loss.qmd
 
   # Reference pages, listed as appendices (Appendix A, B, ...).
   appendices:

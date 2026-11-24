@@ -1,0 +1,327 @@
+# Interpolation {#sec-interpolation}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 19 PREP: Curve fitting: interpolation]({{< var prep.lesson19 >}}).
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Explain the difference between interpolation and regression, and identify which is appropriate for a given dataset and goal.
+- Use `interp1` to construct linear and cubic spline interpolants, evaluate them at given points, and generate smooth plots by evaluating on a fine grid.
+- Create an interpolant as a function handle and use it like any other mathematical function in MATLAB.
+:::
+
+## Curve fitting {#sec-curve-fitting}
+
+::: {.motivation}
+Data only tells us about the points we measured. To say anything about the points in between, or to use the tools from the rest of the class (root finding, derivatives, integrals, IVPs), we need a function that represents the data.
+:::
+
+A function that represents a set of data is called a **fit** or a **curve fit**. A fit lets us:
+
+- predict the output for a specific input,
+- predict the input for a specific output (root finding), and
+- visualize the data as a continuous curve.
+
+For example, a weather station records the temperature every 3 hours for 24 hours:
+
+```matlab
+hours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+temp = [15.2, 13.8, 13.1, 16.4, 21.3, 24.1, 22.7, 18.9, 15.2];
+plot(hours, temp, 'ko', 'linewidth', 4)   % black circles
+xlabel("Hours after midnight")
+ylabel("Temperature (Celsius)")
+title("Temperature vs. hour of day")
+```
+
+Predicting the temperature between observations, for example at hour 10, is called **interpolation**. To do it, we use an **interpolating function** (otherwise known as an *interpolant*): a function that passes through every data point.
+
+Interpolating functions are good models for the data when:
+
+- the goal is *interpolation* (predicting values between data points), and
+- the data is trustworthy: **it is not noisy** (there are not many errors).
+
+When the data has errors, such as experimental error, an interpolating function is usually not the right tool. @sec-regression covers the alternative, regression.
+
+::: {.callout-note collapse="true"}
+## Where interpolation is used
+
+- **Mathematics.** Many algorithms we have used (`fzero`, `trapz`, Simpson's rule) interpolate with low-degree polynomials then do the math *exactly* on that interpolant. The result is an approximation due to the interpolation.
+- **Computer graphics and animation.** `plot` draws straight lines between the points we give it: that is interpolation. Video games track how points on a mesh move and draw shapes in between, instead of moving every pixel.
+- **Weather and climate modeling.** Temperature, pressure, and wind speed are measured at weather stations. A forecast map fills in the values between the stations.
+- **Medical imaging.** MRI and CT scanners collect data at discrete locations. Interpolation reconstructs a smooth image of tissue and organs.
+- **GPS and navigation.** A GPS device records your position at discrete times. Interpolation estimates your position in between, for turn-by-turn directions.
+- **Engineering and manufacturing.** Stress or temperature is measured at specific points on a structure. Interpolation estimates the values in between to check for safety.
+:::
+
+:::: {.callout-tip collapse="true"}
+## Practice: identifying when interpolating functions should be used
+
+A civil engineer has stress measurements at 5 points on a bridge beam and wants to estimate the stress at locations in between. Why is interpolation appropriate here?
+
+a. The data has significant noise that needs to be averaged out.
+b. The measurements are trustworthy and values between them are needed.
+c. The engineer wants to predict stress at future time points.
+d. The data follows a known linear trend.
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+Option b. Interpolation is for values *between* trustworthy data points. Noisy
+data (a) and a known trend (d) call for regression. Future time points (c) are
+outside the data, which is extrapolation (@sec-interp-vs-extrap). Interpolating
+functions should generally not be used for extrapolation. 
+:::
+::::
+
+## Piecewise linear interpolants {#sec-linear-interpolant}
+
+There are infinitely many interpolating functions for a dataset, and none of
+them is "the correct one." We use the two simplest and most common.
+
+The **piecewise linear interpolant** draws a line between each pair of
+consecutive data points. This is exactly what `plot` draws.
+
+The line between $(x_k, y_k)$ and $(x_{k+1}, y_{k+1})$ comes from point-slope form:
+$$
+L_k(x) = y_k + \frac{y_{k+1} - y_k}{x_{k+1} - x_k}(x - x_k), \qquad x_k \le x \le x_{k+1}.
+$$
+Each interval has its own line, so the interpolant is a piecewise function:
+$$
+L(x) = \begin{cases}
+L_1(x) & x_1 \le x < x_2,\\
+L_2(x) & x_2 \le x < x_3,\\
+\quad\vdots & \quad\vdots\\
+L_{N-1}(x) & x_{N-1} \le x \le x_N.
+\end{cases}
+$$
+
+You don't need to memorize this. The main ideas are that an interpolant matches the data exactly, $L(x_k) = y_k$, and uses a linear function in between the data points.
+
+`plot` draws this function by default when we input data points (as always), but
+we can't read precise values off a plot. `interp1` evaluates it.
+
+| | `yval = interp1(x_data, y_data, xval)` |
+|:---|:---|
+| What it does | Evaluates the piecewise linear interpolant of the data at `xval`. |
+| `x_data` | The $x$ coordinates of the data. Must be increasing. |
+| `y_data` | The $y$ coordinates of the data, one for each value in `x_data`. |
+| `xval` | Where to evaluate the interpolant: the $x$ values we want to predict at. |
+| `yval` | The interpolated values at `xval`. |
+
+: `interp1` with the default (linear) method. {#tbl-interp1}
+
+To predict the temperature at hour 13:
+
+```matlab
+predict_hour_13 = interp1(hours, temp, 13)
+```
+
+``` {.output}
+predict_hour_13 =
+
+   22.2333
+```
+
+We can't say whether this is right or wrong: we don't have the actual temperature at hour 13, but it's a reasoned prediction. 
+
+The downside of the linear interpolant is that it is not smooth. It has corners
+at the data points, so its derivative usually doesn't exist there. This brings
+us to our next option for interpolating functions. 
+
+## Cubic splines {#sec-cubic-splines}
+
+A **cubic spline** uses a cubic polynomial on each interval instead of a line:
+$$
+S_k(x) = a_k + b_k x + c_k x^2 + d_k x^3, \qquad x_k \le x \le x_{k+1},
+$$
+and puts them together into a piecewise function $S(x)$, the same way as $L(x)$. The extra freedom of cubics allows curvature, and the cubics are chosen so that $S'(x)$ exists everywhere. This makes splines well suited for root finding, integration, and differentiation.
+
+There are several kinds of cubic splines, and finding their coefficients takes linear algebra, so we let MATLAB compute them. Add `'spline'` as a fourth input to `interp1`:
+
+```matlab
+predict_hour_13_spline = interp1(hours, temp, 13, 'spline')
+```
+
+``` {.output}
+predict_hour_13_spline =
+
+   22.6275
+```
+
+The two interpolants differ by about 0.4 °C here.
+
+| Interpolant | Code | Smooth? |
+|:---|:---|:---|
+| Piecewise linear | `interp1(x, y, xval)` | No: corners at the data points |
+| Cubic spline | `interp1(x, y, xval, 'spline')` | Yes: $S'(x)$ exists everywhere |
+
+: The two interpolants in `interp1`. {#tbl-interpolants}
+
+## Evaluating at many points {#sec-interp-many}
+
+When using `interp1`, `xval` can be an array. `interp1` then returns the interpolant at each value:
+
+```matlab
+predict_times = [2, 4, 8, 13];
+predict_multiple_temps = interp1(hours, temp, predict_times, 'spline')
+```
+
+``` {.output}
+predict_multiple_temps =
+
+   14.4221   13.2557   14.9328   22.6275
+```
+
+## Plotting an interpolant {#sec-interp-plotting}
+
+`plot` always draws the piecewise linear interpolant through the points it is given. To plot a different interpolant, such as a cubic spline, evaluate it on a **fine grid** (@sec-discretizing) and plot those values. With enough points, the straight lines between them are so short that the curve looks smooth.
+
+```matlab
+plot(hours, temp, 'ko', 'linewidth', 4)   % the data
+hold on
+hours_fine = linspace(0, 24, 200);        % fine grid
+plot(hours_fine, interp1(hours, temp, hours_fine, 'spline'), 'linewidth', 3)
+```
+
+![The temperature data with the piecewise linear interpolant and the cubic spline. Both pass through every data point. The spline curves between them; for example, it dips below the data between hours 3 and 6.](../figures/interp_temperature.png){#fig-interp-temperature fig-alt="Temperature in degrees Celsius versus hours after midnight, from 0 to 24. Nine black data points: the temperature falls from about 15 at midnight to 13 at hour 6, rises to 24 at hour 15, and falls back to 15 at hour 24. A solid blue piecewise linear interpolant connects the points with straight segments. A dashed orange cubic spline passes through the same points as a smooth curve, dipping slightly below 13 near hour 5 and rising slightly above 24 near hour 15."}
+
+::: {.callout-warning}
+## Common mistake: evaluating only at the data points
+
+`plot(hours, interp1(hours, temp, hours, 'spline'))` looks exactly like `plot(hours, temp)`. At the data points, every interpolant equals the data, and `plot` connects them with straight lines. Evaluate the interpolant on a fine grid instead.
+:::
+
+## Interpolants outside the data {#sec-interp-outside}
+
+Predicting outside the range of the data is called **extrapolation** (@sec-interp-vs-extrap). By default in MATLAB:
+
+```matlab
+interp1(hours, temp, 26)             % linear
+interp1(hours, temp, 26, 'spline')   % cubic spline
+```
+
+``` {.output}
+ans =
+
+   NaN
+
+
+ans =
+
+   13.9927
+```
+
+The linear interpolant can't be used outside the data (it returns `NaN`, "not a number"), but the cubic spline can. That doesn't mean the spline's prediction is good: interpolants are only reliable within the range of the data (@sec-interp-vs-extrap).
+
+## An interpolant is a function {#sec-interpolant-function}
+
+Every time we evaluate the spline, only the last input to `interp1` changes. So the spline is a function of that input, and we can write it as an anonymous function (@sec-anonymous-functions):
+
+```matlab
+temp_spline = @(t) interp1(hours, temp, t, 'spline');
+temp_spline(10)
+```
+
+``` {.output}
+ans =
+
+   18.0458
+```
+
+Now `temp_spline` works like any other mathematical function, so we can use the
+tools from earlier chapters on the data (see [the exercise below](#sec-ex-interp-temp)):
+
+| Task | Code |
+|:---|:---|
+| Times when the temperature was 20 °C (an example of [root finding](#sec-root-finding)) | `fzero(@(t) temp_spline(t) - 20, 10)` and `fzero(@(t) temp_spline(t) - 20, 20)` | 
+| Average temperature, $\frac{1}{24}\int_0^{24} T(t)\,dt$ (an example of [integration](#sec-integrals)) | `integral(temp_spline, 0, 24)/24` | 
+| Rate of change of the temperature (an example of [derivatives](#sec-derivatives)) | `(temp_spline(t + h) - temp_spline(t - h))/(2*h)` |
+| Use the outside temperature in an [IVP](#sec-ivps) | `odefun = @(t, T) -k*(T - temp_spline(t));` | 
+
+: Using the spline as a function. {#tbl-spline-uses}
+
+:::: {.callout-tip collapse="true"}
+## Practice: `interp1`
+
+Use the `hours` and `temp` data above.
+
+1. Which line predicts the temperature at hour 10 using a cubic spline?
+
+   a. `interp1(hours, temp, 10, 'spline')`
+   b. `interp1(10, hours, temp, 'spline')`
+   c. `interp1(hours, temp, 'spline', 10)`
+   d. `cubic_interp = interp1(hours, temp, 'spline');` then `cubic_interp(10)`
+
+2. Write one line that uses a cubic spline to predict the temperature at hours 2, 10, and 20, and saves the results in an array named `predictions`.
+
+3. Which code creates the smoothest plot of the cubic spline?
+
+   a. `hours_fine = linspace(0, 24, 200);` then `plot(hours, interp1(hours, temp, hours_fine, 'spline'))`
+   b. `hours_fine = linspace(0, 24, 200);` then `plot(hours_fine, interp1(hours_fine, temp, hours, 'spline'))`
+   c. `hours_fine = linspace(0, 24, 9);` then `plot(hours_fine, interp1(hours, temp, hours_fine, 'spline'))`
+   d. `hours_fine = linspace(0, 24, 200);` then `plot(hours_fine, interp1(hours, temp, hours_fine, 'spline'))`
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option a. The data comes first, then where to evaluate, then the method. Option d doesn't work: `interp1` returns numbers, not a function, so `cubic_interp(10)` is not the spline at hour 10.
+2. `predictions = interp1(hours, temp, [2, 10, 20], 'spline');` This gives 14.42, 18.05, and 20.28.
+3. Option d. Option a plots arrays of different lengths (an error). Option b swaps the data and the evaluation points. Option c uses only 9 points, the same as the data, so it looks like the linear interpolant.
+:::
+::::
+
+::::: {.exercise}
+### Exercise: Interpolating temperature recordings {#sec-ex-interp-temp}
+
+**Lesson files:** [Lesson_19_interp_temp.m (starter)](../files/Lesson_19_interp_temp.m) · [Lesson_19_interp_temp.m (completed)](../files/Lesson_19_interp_temp_Completed.m)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Explain the difference between interpolation and regression, and identify which is appropriate for a given dataset and goal.
+- Use `interp1` to construct linear and cubic spline interpolants, evaluate them at given points, and generate smooth plots by evaluating on a fine grid.
+- Create an interpolant as a function handle and use it like any other mathematical function in MATLAB.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+A weather station records the temperature every 3 hours for a 24-hour period. We want to predict the temperature at times within the observation window where we don't have recorded data: we want to interpolate the data. We will create a linear and a cubic spline interpolant, then use them for tasks we do with mathematical functions, such as root finding and derivatives.
+
+- **Task 1:** Plot the data with markers (`plot(..., 'marker', 'o')`). The plot includes a linear interpolant by default. Discuss: should the temperature sharply jump from decreasing to increasing at $t = 6$? Is the rate of change of the temperature (the derivative) defined at the data points using the linear interpolant? Should it be?
+- **Task 2:** Use `interp1` to predict the temperature at $t = 5$ using a piecewise linear interpolant. Save your answer to `lin_5` and display it.
+- **Task 3:** Use `interp1` to predict the temperature at $t = 5$ using a cubic spline interpolant. Save your answer to `cube_5` and display it.
+- **Task 4:** Use `interp1` to predict the temperature at $t = 26$ using a piecewise linear interpolant, then a cubic spline interpolant. Display the output. What do you find?
+- **Task 5:** Plot the cubic spline interpolant on the same figure as Task 1. Your plot should show the curvature of the spline.
+- **Task 6:** Use `interp1` to create an anonymous function `spline = @(t) ...` that returns the cubic spline interpolant at time $t$. If you're unsure how, evaluate the spline at $t = 6, 6.4, 9, 10.1$ and notice what you change each time. (Optional: plot the function. It should line up exactly with Task 5.)
+- **Task 7:** Use `fzero` and your spline function to approximate the times of day when the temperature was 20 °C. Mark these times on the plot.
+- **Task 8 (done in class):** A building's inside temperature $T(t)$ follows Newton's law of cooling, $\frac{dT}{dt} = -k(T - T_{\text{out}}(t))$, $T(0) = 20$, where $T_{\text{out}}(t)$ is the outside temperature (your spline). Use $k = 0.2$ and `ode45` to solve this IVP for $t \in [0, 24]$. Plot the solution with the data and the spline. Try other values of $k$ to explore how insulation changes the inside temperature.
+
+**Optional tasks:**
+
+- **Task 9:** Compute the average daily temperature, $\frac{1}{b - a}\int_a^b f(t)\,dt$, using `trapz` on the data and `integral` on the spline.
+- **Task 10:** Make a figure with 2 panels, one above the other. Plot the data and the spline on top. On the bottom, plot the derivative two ways: the second-order centered difference of the data (with markers, plus a cubic spline through it), and the derivative of the spline function.
+- **Task 11:** Use `fzero` on the derivative of your spline function to find the hottest and coldest times of day.
+- **Task 12 (done at the start of the next class):** In a new figure, plot the data and the spline. Add the best-fit line and best-fit cubic from `polyfit` (@sec-polyfit). Which is better for this task?
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- `interp1(hours, temp, 5)` is linear and `interp1(hours, temp, 5, 'spline')` is a cubic spline: 13.33 °C and 12.96 °C.
+- At $t = 26$, the linear interpolant gives `NaN` and the spline gives a number (13.99). A number is not the same as a good prediction.
+- To plot the spline, evaluate it on a fine grid, not at `hours`.
+- `@(t) interp1(hours, temp, t, 'spline')` turns the data into a function, which works with `fzero`, `integral`, finite differences, and `ode45`.
+- The temperature is 20 °C at about 11.17 and 20.20 hours. The average temperature is 18.22 °C from the spline and 18.19 °C from `trapz`. The coldest time is about hour 5.24 (12.95 °C) and the hottest is about hour 15.43 (24.15 °C).
+
+**Common mistakes**
+
+- Putting the inputs to `interp1` in the wrong order. The data comes first: `interp1(x_data, y_data, xval)`.
+- Using `fzero(temp_spline, 10)`. That finds where the temperature is 0. Subtract 20 first: `fzero(@(t) temp_spline(t) - 20, 10)`.
+- Finding only one of the two times with temperature 20 °C. Use a second initial guess near the other crossing.
+:::
+::::
+:::::

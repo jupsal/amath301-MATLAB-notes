@@ -1,0 +1,420 @@
+# Regression by minimizing a loss function {#sec-minimizing-loss}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 21 PREP: Regression by minimizing loss function]({{< var prep.lesson21 >}}).
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Differentiate between minimum and minimizer in an optimization problem.
+- Write the loss function for a given regression model.
+- Minimize a loss function using `fminsearch`.
+- Plot a fitted model against data to visually assess agreement.
+- Identify the minimum on a contour plot of a loss function.
+- Evaluate a function of two or more variables.
+:::
+
+## Models that aren't polynomials {#sec-nonpolynomial}
+
+::: {.motivation}
+`polyfit` only fits polynomials, but many datasets don't look like polynomials.
+By setting up the loss function and minimizing it ourselves, we can fit any
+model we can write down. This is also the first step towards building a neural
+network, which uses a complicated fit to complicated data. 
+:::
+
+When light passes through or reflects off a material, the material absorbs or
+emits certain wavelengths, depending on its chemical composition. Measuring the
+intensity of light at each wavelength tells scientists what a material is made
+of. This is called **spectroscopy**. It is used to detect the chemicals in
+stars, pollutants in the atmosphere, and contaminants in food.
+
+![Spectroscopy data: measured light intensity at wavelengths from 640 to 671 nm.](../figures/spectroscopy_data.png){#fig-spectroscopy-data fig-alt="Normalized intensity versus wavelength in nanometers, from 640 to 671. About 30 black data points are near 0 from 640 to 648 nm, rise steeply to a peak of 1 near 657 nm, and fall back to near 0 by 663 nm, staying near 0 to 671 nm, with some scatter."}
+
+The data isn't linear. It goes up and back down, like a quadratic, so we could try `polyfit(x, y, 2)`.
+
+![The best-fit quadratic and its residuals (red). The quadratic is far too low at the peak, too high on either side of it, and goes negative at both ends.](../figures/spectroscopy_quadratic_residuals.png){#fig-spectroscopy-quadratic fig-alt="The spectroscopy data with a blue best-fit quadratic, a wide downward parabola peaking at about 0.53 near 655 nm and dropping to about -0.18 at both ends. Open blue circles mark the predictions and red vertical segments connect each data point to its prediction. The residuals are large near the peak, where the data reaches 1, and in the flat regions on either side."}
+
+The residuals are large, so the MSE is large, and the shape is wrong. Instead, the data looks like a **Gaussian function** (a bell curve):
+$$
+\hat y(x) = A e^{-(x - \mu)^2/(2\sigma^2)}.
+$$
+
+| Parameter | Meaning |
+|:---|:---|
+| $A$ | Height of the peak |
+| $\mu$ | Location (center) of the peak. For a normal distribution, this is the mean. |
+| $\sigma$ | Width of the peak. For a normal distribution, this is the standard deviation. |
+
+: Parameters of the Gaussian model. {#tbl-gaussian-params}
+
+Gaussians describe anything that is normally distributed, such as heights, blood pressure, or the weights of newborn kittens. This model isn't a polynomial, so we can't use `polyfit`. Instead, we set up the loss function and minimize it ourselves (@sec-gaussian-fit).
+
+![The best-fit Gaussian. The residuals are much smaller than for the quadratic, so the MSE is lower.](../figures/spectroscopy_gaussian_fit.png){#fig-spectroscopy-gaussian fig-alt="The spectroscopy data with a blue best-fit Gaussian curve: flat near 0 from 640 to 648 nm, rising to a peak of about 0.95 near 656.5 nm, and falling back to near 0 by 663 nm. Open blue circles mark the predictions, with short red residual segments between them and the data points."}
+
+:::: {.callout-tip collapse="true"}
+## Practice: why a Gaussian?
+
+What is the main advantage of the Gaussian model over a polynomial model for this data?
+
+a. It always has lower error than any polynomial.
+b. Its shape matches the trend in the data, making it a more appropriate model.
+c. `polyfit` can't be used to create a model for this data.
+d. It has more parameters than any polynomial, so it fits the data better.
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+Option b. Option a is false: a high-degree polynomial can have a lower error on the data while being a worse model. Option c is false: `polyfit` can fit this data, just not well. Option d is false: a polynomial can have as many parameters as we like.
+:::
+::::
+
+## Functions of several variables {#sec-multivariable}
+
+A loss function depends on all of the model's parameters, so it is a function of several variables. These work just like functions of one variable: you plug in values for each input and get one number out.
+
+- A function of two variables: $f(x, y) = x^2 + y$.
+- A function of three variables: $g(x, y, z) = x - y + z$.
+- A function of $n$ variables: $h(x_1, x_2, \dots, x_n)$.
+
+In MATLAB, list all the inputs in the anonymous function:
+
+```matlab
+f = @(x, y) x^2 + y;
+f(3, 1)           % 3^2 + 1
+
+g = @(x, y, z) x - y + z;
+g(3, 2, 1)        % 3 - 2 + 1
+```
+
+``` {.output}
+ans =
+
+    10
+
+
+ans =
+
+     2
+```
+
+Functions of several variables are covered in Calculus 3. Machine learning
+models, such as neural networks, are functions of hundreds of thousands or
+millions of variables.
+
+:::: {.callout-tip collapse="true"}
+## Practice: evaluating a function of three variables
+
+For $f(x, y, z) = x^2 - 2y + z$, what is $f(3, 1, 4)$?
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+$3^2 - 2 \cdot 1 + 4 = 11$.
+:::
+::::
+
+## The loss function for the best-fit line {#sec-loss-line}
+
+To see how regression works without `polyfit`, go back to the salary data from @sec-regression, with $X$ the years since 2018. The **candidate function** is the form of the model we are fitting. For the best-fit line, it is
+$$
+\hat y(X) = mX + b.
+$$
+Plugging it into the MSE (@sec-minimizer) gives
+$$
+E = \frac{1}{N}\sum_{k=1}^{N} \left(\hat y(X_k) - y_k\right)^2 = \frac{1}{N}\sum_{k=1}^{N} \left(mX_k + b - y_k\right)^2.
+$$
+The data $(X_k, y_k)$ is fixed. The only things we can change are $m$ and $b$, so the loss is a function of two variables:
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \left(mX_k + b - y_k\right)^2.
+$$
+The best-fit line is the minimizer $(m, b)$ of $E(m, b)$.
+
+
+:::: {.callout-tip collapse="true"}
+## Practice: the loss for a Gaussian model
+
+1. How many variables does the loss function for the Gaussian model $\hat y(x) = A e^{-(x-\mu)^2/(2\sigma^2)}$ have?
+2. Which is the MSE loss for fitting this model to data $(x_k, y_k)$?
+
+   a. $E(m, b) = \frac{1}{N}\sum_{k=1}^{N} (m x_k + b - y_k)^2$
+   b. $E(A, \mu, \sigma) = \frac{1}{N}\sum_{k=1}^{N} \left(A e^{-(x_k - \mu)^2/(2\sigma^2)}\right)^2$
+   c. $E(A, \mu, \sigma) = \frac{1}{N}\sum_{k=1}^{N} \left(A e^{-(x_k - \mu)^2/(2\sigma^2)} - y_k\right)^2$
+   d. $E(A, \mu, \sigma) = \frac{1}{N}\sum_{k=1}^{N} (y_k - \bar y)^2$
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Three: $A$, $\mu$, and $\sigma$. The data $x_k$ is plugged in for $x$, so $x$ is not a variable of the loss.
+2. Option c. Option a is the loss for a line. Option b leaves out the data $y_k$. Option d doesn't depend on the model at all.
+:::
+::::
+
+
+::: {.callout-tip}
+## Try it: the loss landscape
+
+[Loss explorer: linear model](../files/loss_explorer_linear.html) shows $E(m, b)$ for the salary data as a contour plot. Move the point $(m, b)$ and watch the line and its residuals change. The minimum of the loss is at the center of the smallest contour. [Loss explorer: Gaussian model](../files/loss_explorer_gaussian.html) does the same for the spectroscopy data.
+:::
+
+
+## Minimizing with `fminsearch` {#sec-fminsearch}
+
+To minimize a function of one variable in calculus, you set its derivative to 0. Something similar works for several variables (and we will build our own minimization algorithms later). For now, we use MATLAB's built-in `fminsearch`.
+
+[`minimizer = fminsearch(fun, x0)`](https://www.mathworks.com/help/matlab/ref/fminsearch.html) finds a minimizer, `minimizer`, of the function `fun`, starting from the initial guess `x0`. `fun` must have **one** input, which can be an array.
+
+Like Newton's method, `fminsearch` starts from an initial guess and repeats an iterative process, but it isn't the same algorithm. For example, $f(x) = (x - 1)^2$ has minimizer $x = 1$ and minimum $f(1) = 0$:
+
+```matlab
+fun = @(x) (x - 1).^2;
+minimizer = fminsearch(fun, 2)   % 1.0000
+minimum = fun(minimizer)         % very close to 0
+```
+
+`fminsearch` finds a *local* minimizer: the lowest point near the initial guess. A bad initial guess can give the wrong answer.
+
+## Regression with `fminsearch` {#sec-regression-fminsearch}
+
+Regression with `fminsearch` has four steps. We write each step as its own function, so that only the model changes when we fit a different model.
+
+1. **Model/Candidate function:** a function that takes `x` and an array of parameters, `params`, and returns the predictions $\hat y$.
+2. **Loss:** a function that takes the data `y` and the predictions `yhat` and returns the MSE.
+3. **Minimize:** a function of `params` *only*, with the data fixed, passed to `fminsearch`.
+4. **Plot:** the best-fit model against the data, to check it visually.
+
+The parameters are packed into one array because `fminsearch` minimizes over a single input, adjusting all of them together. For the line, `params = [m, b]`:
+
+```matlab
+year = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+X = year - 2018;
+salary = [710000, 786140, 796400, 859700, 882100, 912500, 961900];
+
+% 1. Model: the candidate function y = m*x + b
+function yhat = lin_model(x, params)
+    m = params(1); % unpack parameters from 'params' array
+    b = params(2);
+    yhat = m*x + b;
+end
+
+% 2. Loss: mean-squared error
+function E = MSE(y, yhat)
+    N = length(y);
+    E = 1/N * sum((yhat - y).^2);
+end
+
+% 3. Minimize (X and salary are fixed)
+loss = @(params) MSE(salary, lin_model(X, params));
+params_best = fminsearch(loss, [0, 100])  % [39076, 726879]
+
+% 4. Plot the best-fit model
+my_best = @(x) lin_model(x, params_best);
+plot(X, salary, 'o', 'linewidth', 4)
+hold on
+plot(X, my_best(X), 'linewidth', 3)
+
+```
+
+`fminsearch` finds the same line as `polyfit(X, salary, 1)` (@sec-polyfit).
+Since `polyfit` also returns `[m, b]`, `lin_model(X, polyfit(X, salary, 1))`
+creates the same model. 
+
+::: {.callout-warning}
+## Common mistake: a loss with more than one input
+
+`fminsearch` needs a function of the parameters only. `@(X, salary, params) ...` or `@(m, b) ...` won't work: the data goes inside the function, and all the parameters go in one array.
+
+This should remind you of the same [packaging problem](#sec-ode45-usage) we thought of when working with `ode45`!
+:::
+
+
+
+::::: {.exercise}
+### Exercise: Finding the best-fit line by minimizing MSE loss {#sec-ex-best-fit-loss}
+
+**Lesson files:** [Lesson_21_best_fit_loss.m (starter)](../files/Lesson_21_best_fit_loss.m) · [Lesson_21_best_fit_loss.m (completed)](../files/Lesson_21_best_fit_loss_Completed.m) · [Loss explorer: linear model](../files/loss_explorer_linear.html)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Differentiate between minimum and minimizer in an optimization problem.
+- Write the loss function for a given regression model.
+- Minimize a loss function using `fminsearch`.
+- Plot a fitted model against data to visually assess agreement.
+- Identify the minimum on a contour plot of a loss function.
+- Evaluate a function of two or more variables.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+We want the best-fit line $y = mX + b$ for the salary data, found by minimizing the MSE loss
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \left((m X_k + b) - y_k\right)^2.
+$$
+The loss explorer shows this loss function and how to minimize it.
+
+- **Task 1:** Find the best-fit line using `polyfit`. Display the coefficients, to see what we're trying to find.
+- **Task 2:** Define the model function `lin_model` for the candidate function $\hat y = mx + b$. Inputs: `x`, the independent variable, and `params`, an array of the model's parameters `[m, b]`. Output: `yhat`, the predicted $y$ values. Unpack `m` and `b` from `params`, then calculate `yhat`.
+- **Task 3:** Create a mean-squared error function, `MSE`. Inputs: `y`, the observed data, and `yhat`, the model's predictions. Output: `E`, the MSE loss. Use `sum`.
+- **Task 4:** Test your `MSE` function by calculating the loss for the best-fit line from `polyfit`. Save the answer to `Error1`. (`lin_model` is set up so you can pass `polyfit`'s output to it directly.)
+- **Task 5:** Minimize the MSE using `fminsearch`, in two steps.
+  - Step 1: Create a function `loss` that takes only one input, `params = [m, b]`, and outputs the MSE of `lin_model` with those parameters and this data.
+  - Step 2: Use `fminsearch` to find the minimizer of `loss`, with initial guess $m = 0$, $b = 100$. The output should be `[m, b]`, the same as in Task 1.
+- **Task 6:** Create a function `my_best = @(x) ...` for the best-fit model, using `lin_model` and the parameters from `fminsearch`. Plot it on top of the data.
+
+**Optional:**
+
+- **Task 7:** Implement the $L^1$ and max error functions and use them to find different models. Plot and discuss: how much does the line change?
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- The minimizer `[m, b]` is the model; the minimum `loss(params_best)` is how much error it has.
+- `loss = @(params) MSE(salary, lin_model(X, params));` fixes the data, so the only input is the parameters.
+- `fminsearch(loss, [0, 100])` gives about `[39076, 726879]`, the same as `polyfit`.
+- `my_best = @(x) lin_model(x, params_best);` reuses the model instead of rewriting it.
+
+**Common mistakes**
+
+- Writing `loss` with more than one input, such as `@(m, b) ...`. `fminsearch` needs one input.
+- Using `year` instead of `X = year - 2018`. The parameters then have very different sizes, which makes the minimization harder.
+- Forgetting the `.^2` or the division by $N$ in `MSE`.
+:::
+::::
+:::::
+
+
+## A Gaussian fit {#sec-gaussian-fit}
+
+To fit the Gaussian, only the model and the initial guess change. The MSE function and the steps are the same.
+
+```matlab
+% 1. Model: A*exp(-(x - mu)^2/(2*sigma^2))
+function yhat = gauss_model(x, params)
+    % Now we need to unpack 3 parameters
+    A = params(1);
+    mu = params(2);
+    sigma = params(3);
+    yhat = A*exp(-(x - mu).^2/(2*sigma^2));
+end
+
+% 2. Loss: mean-squared error -- stays exactly the same
+function E = MSE(y, yhat)
+    N = length(y);
+    E = 1/N * sum((yhat - y).^2);
+end
+
+
+% 3. Minimize. x: wavelengths (nm), y: intensities (from Spectroscopy.csv)
+loss = @(params) MSE(y, gauss_model(x, params));
+params_best = fminsearch(loss, [1, 655, 3])  % [A, mu, sigma]
+
+% 4. Create the best model. Practice plotting it too
+my_best_gauss = @(x) gauss_model(x, params_best);
+```
+
+The initial guess is $A = 1$, $\mu = 655$, $\sigma = 3$. The best fit has $A \approx 0.95$, $\mu \approx 656.5$ nm, and $\sigma \approx 3.3$ nm (@fig-spectroscopy-gaussian). The loss is a function of three variables, $E(A, \mu, \sigma)$, but `fminsearch` doesn't care how many parameters there are.
+
+The initial guess matters more here. If the initial peak is far from the data, the loss barely changes as the parameters change, and `fminsearch` can stop at a bad local minimizer.
+
+
+
+::::: {.exercise}
+### Exercise: Finding a Gaussian fit {#sec-ex-gaussian-fit}
+
+**Lesson files:** [Lesson_21_gaussian_fit.m (starter)](../files/Lesson_21_gaussian_fit.m) · [Lesson_21_gaussian_fit.m (completed)](../files/Lesson_21_gaussian_fit_Completed.m) · [Spectroscopy.csv](../files/Spectroscopy.csv) · [Loss explorer: Gaussian model](../files/loss_explorer_gaussian.html)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Differentiate between minimum and minimizer in an optimization problem.
+- Write the loss function for a given regression model.
+- Minimize a loss function using `fminsearch`.
+- Plot a fitted model against data to visually assess agreement.
+- Identify the minimum on a contour plot of a loss function.
+- Evaluate a function of two or more variables.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+The spectroscopy data from @sec-nonpolynomial isn't fit well by a best-fit quadratic. Instead, we use a Gaussian model,
+$$
+\hat y(x) = A e^{-(x - \mu)^2/(2\sigma^2)},
+$$
+with parameters $A$ (the height of the peak), $\mu$ (the center of the peak), and $\sigma$ (the width of the peak). The loss explorer shows this model and its loss function.
+
+- **Task 1 (done in class):** Load and plot the data from `Spectroscopy.csv`.
+- **Task 2:** Discuss: what needs to change from the best-fit line code? What can we reuse?
+- **Task 3:** Define the model function `gauss_model` for the candidate function. It should follow the same specifications as `lin_model`, with the three parameters $A$, $\mu$, $\sigma$. Use $A = 1$, $\mu = 655$, and $\sigma = 3$ as the initial guess for `fminsearch`.
+- **Task 4:** Create the MSE loss and minimize it to find the best-fit model.
+- **Task 5:** Create a function `my_best_gauss = @(x) ...` for the best-fit model. Plot it against the data.
+
+**Optional (if there is time in class):**
+
+- **Task 6:** Implement an `avgError` function, $E = \frac{1}{N}\sum_{k=1}^{N}\lvert \hat y_k - y_k \rvert$. Minimize it to create a different model, and compare it to the MSE model.
+- **Task 7:** Repeat Task 6 with `maxError`, $E = \max_{k} \lvert \hat y_k - y_k \rvert$. Hint: use `max`.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- Only the model and the initial guess change. `MSE`, `loss`, `fminsearch`, and the plotting code are the same as for the line.
+- The best fit has $A \approx 0.95$, $\mu \approx 656.5$ nm, and $\sigma \approx 3.3$ nm.
+
+**Common mistakes**
+
+- Using `^` instead of `.^` in `(x - mu).^2`: `x` is an array.
+- Writing `-(x - mu).^2/2*sigma^2`, which multiplies by $\sigma^2$. Use `/(2*sigma^2)`.
+- A poor initial guess, such as a peak far from the data, can make `fminsearch` stop at a bad fit.
+:::
+::::
+:::::
+
+
+## Other loss functions and outliers (optional) {#sec-outliers}
+
+Changing the loss function changes the best-fit model (@sec-minimizer). To use the $L^1$ (average) error or the max error from @tbl-loss-functions, replace `MSE` with one of these and minimize as before:
+
+```matlab
+function E = avgError(y, yhat)
+    N = length(y);
+    E = 1/N * sum(abs(yhat - y));
+end
+
+function E = maxError(y, yhat)
+    E = max(abs(yhat - y));
+end
+```
+
+On data without outliers, the three models are similar:
+
+![Gaussian models of the same data from three loss functions: MSE (RMS), average error, and max error. The MSE and average-error models are nearly the same; the max-error model has a slightly lower, wider peak.](../figures/loss_comparison_fits.png){#fig-loss-comparison fig-alt="Data points y versus x from -4 to 7, low except for a peak near x = 2 reaching about 0.46. Three Gaussian curves: the RMS (blue) and average error (orange) models nearly overlap and reach the top of the peak; the max error (green) model peaks lower, at about 0.4."}
+
+With two outliers added (red), they react very differently:
+
+::: {.panel-tabset}
+## The data with outliers
+
+![The same data with two outliers, in red: one far above the rest near $x = -2.5$, and one at 0 near the peak.](../figures/loss_comparison_outlier_data.png){fig-alt="The same data points, plus two red outliers: one at about (-2.5, 0.8), far above all the other points, and one at about (2.6, 0) next to the peak points near 0.46."}
+
+## The three fits
+
+![Gaussian models of the data with outliers. The average-error model barely changes. The MSE model is lower and shifted slightly to the left. The max-error model moves its peak to about $x = -2.2$, toward the high outlier.](../figures/loss_comparison_outlier_fits.png){fig-alt="The data with outliers and three Gaussian models. The orange average error model still fits the peak at x = 2 with height about 0.46. The blue RMS model is centered slightly left of 2 with height about 0.37. The green max error model is centered near x = -2.2 with height about 0.35, between the high outlier and the rest of the data."}
+:::
+
+| Loss function | Effect of the outliers |
+|:---|:---|
+| Average ($L^1$) error | Hardly changes: it doesn't care much about outliers. |
+| MSE (RMS) | Shifts a little: squaring makes the outliers count more. |
+| Max error | Changes dramatically, trying to reach the outliers. |
+
+: How each loss function reacts to outliers. {#tbl-outliers}
+
+
+::: {.checkpoint}
+{{< var checkpoints.HW8 >}} cover up through here.
+:::

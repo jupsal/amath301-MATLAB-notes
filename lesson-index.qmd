@@ -42,7 +42,14 @@ Find what we covered in each class meeting ({{< var quarter >}}). Each row links
 | 17 | Nov 6 | ode45|   [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | [Lesson_17_ode45_system.m](files/Lesson_17_ode45_system.m) ([completed](files/Lesson_17_ode45_system_Completed.m)), [Lesson_17_BZ_reaction.m](files/Lesson_17_BZ_reaction.m) ([completed](files/Lesson_17_BZ_reaction_Completed.m))|
 | Topics covered for Coding Homework 7, Practice Quiz 7 | | | | |
 | 17 | Nov 6 & 10 | ode45 and systems of ODEs| [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) , [Systems of ODEs](calculus/ivps.qmd#sec-systems)| [Lesson_17_ode45_system.m](files/Lesson_17_ode45_system.m) ([completed](files/Lesson_17_ode45_system_Completed.m)), [Lesson_17_BZ_reaction.m](files/Lesson_17_BZ_reaction.m) ([completed](files/Lesson_17_BZ_reaction_Completed.m))|
-| 18 | Nov 13 | 2nd order ODEs | [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | |
+| 18 | Nov 13 | 2nd order ODEs | [ode45: MATLAB's built-in IVP solver](calculus/ivps.qmd#sec-rk4) | [Lesson_18_Spring_Mass_Damper.m](files/Lesson_18_Spring_Mass_Damper.m) ([completed](files/Lesson_18_Spring_Mass_Damper_Completed.m)), [Lesson_18_van_der_Pol.m](files/Lesson_18_van_der_Pol.m) ([completed](files/Lesson_18_van_der_Pol_Completed.m)) |
+| Topics covered for Coding Homework 8, Practice Quiz 8 | | | | |
+| 19 | Nov 17 | Curve fitting: interpolation | [Interpolation](data-science/interpolation.qmd) | [Lesson_19_interp_temp.m](files/Lesson_19_interp_temp.m) ([completed](files/Lesson_19_interp_temp_Completed.m)) |
+| 20 | Nov 18 | Curve fitting: linear and polynomial regression | [Regression: the line of best fit](data-science/regression.qmd) | [Lesson_20_plutonium_fits.m](files/Lesson_20_plutonium_fits.m) ([completed](files/Lesson_20_plutonium_fits_Completed.m)), [Lesson_20_braking.m](files/Lesson_20_braking.m) ([completed](files/Lesson_20_braking_Completed.m))|
+| 21 | Nov 20 & 24 |Regression by minimizing a loss function| [Regression by minimizing a loss function](data-science/minimizing-loss.qmd) | [Lesson_21_best_fit_loss.m](files/Lesson_21_best_fit_loss.m) ([completed](files/Lesson_21_best_fit_loss_Completed.m)), [Lesson_21_gaussian_fit.m](files/Lesson_21_gaussian_fit.m) ([completed](files/Lesson_21_gaussian_fit_Completed.m)) |
 | [Exam 2 (Mon Nov 23): Lessons 11–18]{.exam} | | | | |
+| 21 | Nov 20 & 24 |Regression by minimizing a loss function| [Regression by minimizing a loss function](data-science/minimizing-loss.qmd) | [Lesson_21_best_fit_loss.m](files/Lesson_21_best_fit_loss.m) ([completed](files/Lesson_21_best_fit_loss_Completed.m)), [Lesson_21_gaussian_fit.m](files/Lesson_21_gaussian_fit.m) ([completed](files/Lesson_21_gaussian_fit_Completed.m)) |
+| Topics covered for Coding Homework 9, Practice Quiz 9 | | | | |
+| 22 | Nov 24 & 25 | Optimization and 1D gradient descent | | |
 
 : Class meetings, the topics covered, and links to the notes and files. {tbl-colwidths="[7,10,20,40,23]"}
