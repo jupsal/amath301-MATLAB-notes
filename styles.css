@@ -126,3 +126,16 @@ body.quarto-dark h4 code, body.quarto-dark h5 code, body.quarto-dark h6 code {
   background-color: rgba(255, 255, 255, 0.1);
   color: #63d4b3;
 }
+
+/* Figures: 60% of the text column by default.
+   A width="..." on an image overrides this. */
+.quarto-figure img.figure-img:not([style*="width"]) {
+  width: 60%;
+}
+
+/* Phones: use the full width */
+@media (max-width: 600px) {
+  .quarto-figure img.figure-img:not([style*="width"]) {
+    width: 100%;
+  }
+}

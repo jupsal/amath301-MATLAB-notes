@@ -1,0 +1,306 @@
+# Visualizing loss functions {#sec-visualizing-loss}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 22 PREP: Optimization, the gradient descent algorithm, and visualizing 2D functions]({{< var prep.lesson22 >}}), the part "Visualizing 2D functions."
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Create surface and contour plots of 2-dimensional functions using `meshgrid`, `contour`, and `surf`.
+- Identify the minimum on a contour plot of a loss function.
+- Evaluate a function of two or more variables.
+:::
+
+## Visualizing a function of two variables {#sec-2d-plots}
+
+::: {.motivation}
+The loss for the best-fit line, $E(m, b)$ (@sec-loss-line), is a function of two variables. Plotting it shows where its minimizer is: the best-fit line. It also shows what an optimization algorithm has to do to find it (@sec-optimization).
+:::
+
+A function of one variable is plotted as a curve, with height $y = f(x)$. A function of two variables is plotted as a **surface plot** (a 3D surface, with height $z = f(x, y)$) or as a **contour plot** (lines of equal $f$ in the $x$-$y$ plane). Before plotting a loss function, we practice with
+$$
+f(x, y) = (x - 2)^2 + (y + 1)^2 + 5\sin(x)\sin(y) + 100, \qquad x \in [-2, 6.5], \quad y \in [-4, 4.5].
+$$
+
+![A surface plot of $f(x, y)$, with a contour plot underneath.](../figures/surface_contour_example.png){#fig-surface-contour width="60%" fig-alt="A 3D surface plot of f(x, y) for x from -2 to 6.5 and y from -4 to 4.5, drawn as a colored mesh from dark purple (low) to yellow (high). The surface has a bowl-shaped low region near x = 2, y = -1 and rises toward the corners. Below it, in the x-y plane, contour lines in the same colors form closed loops around the low region."}
+
+### Making a grid with `meshgrid` {#sec-meshgrid}
+
+As for any plot, start with evenly spaced points for each variable. Here, 4 points in $x$ and 3 in $y$:
+
+```matlab
+x = linspace(-2, 1, 4)
+y = linspace(-4, 4, 3)
+```
+
+``` {.output}
+x =
+
+    -2    -1     0     1
+
+
+y =
+
+    -4     0     4
+```
+
+These are only tick marks on the $x$ and $y$ axes. Plugging them into $f$ doesn't work:
+
+```matlab
+f = (x - 2).^2 + (y + 1).^2 + 5*sin(x).*sin(y) + 100
+```
+
+``` {.output}
+Arrays have incompatible sizes for this operation.
+```
+
+To plot $f(x, y)$, we need its value at **every combination** of an $x$ value and a $y$ value. Think of a multiplication table: with 4 values of $x$ and 3 values of $y$, there are $4 \times 3 = 12$ points.
+
+::: {.panel-tabset}
+## 1. The $x$ and $y$ points
+
+![The 4 points on the $x$ axis and the 3 points on the $y$ axis, spaced $\Delta x$ and $\Delta y$ apart.](../figures/meshgrid1.png){width="60%" fig-alt="Four points x1 to x4 on a horizontal axis, spaced Delta x apart, and three points y1 to y3 on a vertical axis, spaced Delta y apart."}
+
+## 2. The mesh
+
+![Copying the $x$ points up and the $y$ points across makes a rectangular mesh.](../figures/meshgrid-matlab.png){width="60%" fig-alt="A rectangular grid of 4 columns and 3 rows of points, labeled (x1, y1) at the bottom left to (x4, y3) at the top right, connected by horizontal and vertical lines spaced Delta x and Delta y apart."}
+
+## 3. The grid points
+
+![The 12 grid points, $(x_i, y_j)$.](../figures/meshgrid_points.png){width="60%" fig-alt="Twelve points in 3 rows and 4 columns, labeled (x1, y1) at the bottom left to (x4, y3) at the top right, without connecting lines."}
+:::
+
+A **mesh** (or grid) is this rectangular grid of all the $(x, y)$ pairs. [`[X_grid, Y_grid] = meshgrid(x, y)`](https://www.mathworks.com/help/matlab/ref/meshgrid.html) makes it, as two matrices with `length(y)` rows and `length(x)` columns:
+
+```matlab
+[X_grid, Y_grid] = meshgrid(x, y)
+```
+
+``` {.output}
+X_grid =
+
+    -2    -1     0     1
+    -2    -1     0     1
+    -2    -1     0     1
+
+
+Y_grid =
+
+    -4    -4    -4    -4
+     0     0     0     0
+     4     4     4     4
+```
+
+- In `X_grid`, each **row** is a copy of `x`. The $x$ coordinate changes across a row, not down a column.
+- In `Y_grid`, each **column** is a copy of `y`. The $y$ coordinate changes down a column, not across a row.
+- `X_grid(i, j)` and `Y_grid(i, j)` together are the coordinates of one grid point.
+
+Grids are very important in scientific computing: ocean models, weather models, and many others run on grids.
+
+### Evaluating on the grid {#sec-evaluate-grid}
+
+Evaluate $f$ at the grid matrices, using element-wise operations (`.*`, `.^`), to get its value at every grid point at once:
+
+```matlab
+f = @(x, y) (x - 2).^2 + (y + 1).^2 + 5*sin(x).*sin(y) + 100;
+Z = f(X_grid, Y_grid)
+```
+
+``` {.output}
+Z =
+
+  121.5592  114.8159  113.0000  113.1841
+  117.0000  110.0000  105.0000  102.0000
+  144.4408  137.1841  129.0000  122.8159
+```
+
+Each entry of `Z` is the height of the function at one grid point: `Z(i, j)` is `f(X_grid(i, j), Y_grid(i, j))`. For example, the point $(0, 0)$ is in row 2, column 3, and `Z(2, 3)` is $f(0, 0) = 4 + 1 + 0 + 100 = 105$.
+
+### Surface plots with `surf` {#sec-surf}
+
+[`surf(X_grid, Y_grid, Z)`](https://www.mathworks.com/help/matlab/ref/surf.html) draws the surface $z = f(x, y)$. Each grid point is a corner of the surface.
+
+```matlab
+figure
+surf(X_grid, Y_grid, Z)
+```
+
+![The surface plot with only 4 × 3 grid points is very rough.](../figures/surf_example_1.png){width="60%" fig-alt="A rough 3D surface made of a few large flat blue and purple panels, from the 4 by 3 grid. The corners of the panels are the grid points."}
+
+### Contour plots with `contour` {#sec-contour}
+
+[`contour(X_grid, Y_grid, Z)`](https://www.mathworks.com/help/matlab/ref/contour.html) draws **contour lines**: curves in the $x$-$y$ plane along which $f$ has the same value. It uses the same grid and `Z`.
+
+```matlab
+figure
+contour(X_grid, Y_grid, Z)
+```
+
+![The contour plot with only 4 × 3 grid points: the contour lines are made of straight segments.](../figures/contour_example_1.png){width="60%" fig-alt="A contour plot from the 4 by 3 grid. The faint colored contour lines are made of a few straight segments with sharp corners."}
+
+### Making the plots look better {#sec-2d-plot-options}
+
+The most important improvement is more grid points: use more points in `linspace`, for example 100 in each direction. Then:
+
+| Command | What it does |
+|:---|:---|
+| `xlabel`, `ylabel`, `zlabel`, `title` | Label the axes, including $z$ (the height), and title the figure. |
+| `colormap(name)` | Chooses how a height maps to a colour, such as `colormap(parula)`. The colormap shows what's "big" and "small". The available colormaps are in the [`colormap` documentation](https://www.mathworks.com/help/matlab/ref/colormap.html). |
+| `colorbar` | Adds a bar showing which colour goes with which height. |
+| `alpha(n)` | Sets the transparency of a surface, from `0` (invisible) to `1` (solid). |
+| `view(az, el)` | Sets the viewing angle of a 3D plot: an azimuth (around) and elevation (up and down) angle, in degrees. |
+| `zlim([zmin, zmax])` | Sets the limits of the $z$ axis, like `xlim` and `ylim`. |
+| `contour(X_grid, Y_grid, Z, n)` | Draws `n` contour lines. |
+| `contourf(X_grid, Y_grid, Z)` | A filled contour plot: the spaces between the contour lines are coloured in. |
+| `surfc(X_grid, Y_grid, Z)` | A surface plot with a contour plot underneath, as in @fig-surface-contour. |
+
+: Options for surface and contour plots. {#tbl-2d-plot-options}
+
+For more options and examples, see @sec-surface-contour.
+
+## Reading a contour plot {#sec-reading-contours}
+
+Contour plots can be harder to read than surface plots, but they are easier to
+work with because they are flat. Points on the same contour line have the same
+value of $f$. A minimizer is at the center of the innermost contour lines, like
+the bottom of a valley.
+
+::: {.callout-note collapse="true"}
+## A physical example: a topographic map (optional)
+
+You may have seen contour lines on a map for hiking or skiing. On a topographic map, each contour line connects points at the same elevation.
+
+![A topographic map of the Core Enchantments in Washington State. The orange contour lines, some labeled with their elevation in feet, show the peaks and the lakes between them.](../figures/enchantments_topo_map.png){fig-alt="A shaded topographic map of the Core Enchantments area, with many lakes in blue, mountain peaks, and thin orange contour lines, some labeled with elevations. Two routes are marked: a red one in the upper left and a blue one in the center."}
+
+The contour line near Little Annapurna is labeled 8400 (feet above sea level), and the nearest labeled line near Isolation Lake is 7800. So Little Annapurna is about 600 feet above Isolation Lake. We can read elevation differences from the contour lines without visiting.
+
+A contour plot of a loss function works the same way, with the loss instead of the elevation. The best-fit parameters are at the center of the innermost contour, like a lake at the bottom of a valley.
+:::
+
+## The loss landscape for the best-fit line {#sec-loss-landscape}
+
+To plot the MSE loss for a line (@sec-loss-line),
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \bigl((m x_k + b) - y_k\bigr)^2,
+$$
+make a grid of $m$ and $b$ values, the two variables of $E$:
+
+```matlab
+m = linspace(-40000, 120000, 100);
+b = linspace(500000, 1000000, 100);
+[M_grid, B_grid] = meshgrid(m, b);
+```
+
+The `MSE` function from @sec-regression-fminsearch doesn't work here. It uses `sum`, which adds up an array, and `M_grid` and `B_grid` are already matrices: we'd need a different sum for every grid point. Instead, loop over the data points and add each squared residual to a running total. Each step works on the whole grid at once:
+
+```matlab
+E = MSE_grid(M_grid, B_grid, X, salary);
+surfc(M_grid, B_grid, E)
+
+% MSE for every (m, b) on the grid
+function E = MSE_grid(m, b, x, y)
+    N = length(x);
+    E = zeros(size(m));                 % running total, one per grid point
+    for k = 1:N
+        yhat_k = m*x(k) + b;            % prediction at data point k, for every (m, b)
+        E = E + (yhat_k - y(k)).^2;     % add the squared residual
+    end
+    E = E/N;
+end
+```
+
+The [loss explorer](../files/loss_explorer_linear.html) shows the same plots.
+
+:::: {.callout-tip collapse="true"}
+## Practice: `meshgrid`, contour plots, and surface plots
+
+1. If `x = linspace(0, 1, 5)` and `y = linspace(0, 1, 3)`, what size are `X_grid` and `Y_grid` after `[X_grid, Y_grid] = meshgrid(x, y)`?
+
+   a. 3 rows, 5 columns
+   b. 5 rows, 3 columns
+   c. 5 rows, 5 columns
+   d. We can't create a mesh with arrays of different sizes.
+
+2. Which correctly describes the difference between a contour plot and a surface plot?
+
+   a. A surface plot requires `meshgrid` but a contour plot does not.
+   b. A surface plot shows lines of equal function value; a contour plot shows a 3D surface.
+   c. A surface plot is 3D; a contour plot shows lines of equal function value in the $x$-$y$ plane.
+   d. They are identical; only the function name differs.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option a. `meshgrid(x, y)` gives `length(y)` rows and `length(x)` columns.
+2. Option c. Both need the same grid.
+:::
+::::
+
+::::: {.exercise}
+### Exercise: Visualizing 2D functions, including the line of best fit {#sec-ex-2d-plots}
+
+**Lesson files:** [Lesson_22_2D_plot.m (starter)](../files/Lesson_22_2D_plot.m) · [Loss explorer: linear model](../files/loss_explorer_linear.html)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize and define the "objective function" in an optimization problem.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Create surface and contour plots of 2-dimensional functions using `meshgrid`, `contour`, and `surf`.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+We have seen contour and surface plots of the MSE loss for the line of best fit,
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \bigl((m x_k + b) - y_k\bigr)^2,
+$$
+where $(x_k, y_k)$ are the data. In this exercise, we practice making those plots, starting with something simpler.
+
+**Plotting a simple 2D function.** Start from the rough surface and contour plots of
+$$
+f(x, y) = (x - 2)^2 + (y + 1)^2 + 5\sin(x)\sin(y) + 100, \qquad x \in [-2, 6.5], \quad y \in [-4, 4.5],
+$$
+in the starter code. Rerun your code after each change to see how the figure changes.
+
+- **Task 1:** Label the $x$, $y$, and $z$ (height) axes. Add a title to each figure.
+- **Task 2:** Make the plots smoother by increasing the number of points in the $x$ and $y$ grids. Don't go too crazy with the size!
+- **Task 3:** Explore the colormaps at the end of the `colormap` help page, and choose one you like.
+- **Task 4:** Add a colorbar to each figure using `colorbar`. Can you tell what the colorbar does?
+- **Task 5:** Change the transparency of the surface with `alpha(n)`, where $0 \le n \le 1$.
+- **Task 6:** Change the default view of the surface plot with `view`, which takes an azimuth and an elevation angle.
+- **Task 7:** Change `zlim` to change the limits on the $z$ axis of the surface plot.
+- **Task 8:** Change the number of contour lines with a third input to `contour`, for example `contour(..., 30)`. Can you explain what it does?
+- **Optional:** Try `contourf` and `surfc`. What do they do?
+
+**Visualizing the MSE for the line of best fit.**
+
+- **Task 1:** Set up the meshgrid. The MSE is a function of two variables, $m$ and $b$, so those are what we meshgrid. Use $m \in [-40000, 120000]$ and $b \in [500000, 1000000]$.
+- **Task 2:** Create a new function `MSE`. Inputs: `m`, a meshgrid of slopes; `b`, a meshgrid of $y$-intercepts; `x` and `y`, the data. Output: `E`, the MSE loss. We can't use `sum` with the meshgrid. Instead, loop over the data points. Each time through the loop, calculate $\hat y_k$, then the squared residual with $y_k$, and add it to a running total.
+- **Task 3:** Use the meshgrid and your `MSE` function to make a surface plot and a contour plot of the loss. Make them look nice, using what you did for $f(x, y)$. They should look similar to the loss explorer.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- `meshgrid(x, y)` gives matrices with `length(y)` rows and `length(x)` columns.
+- More grid points make smoother plots, but the number of points grows fast: 100 points in each direction is 10,000 grid points.
+- `contour(..., n)` draws `n` contour lines. The minimizer is at the center of the innermost contour.
+- To use a formula with a sum on a grid, loop over the data points and add to a running total that is the size of the grid.
+
+**Common mistakes**
+
+- Using `*` or `^` instead of `.*` or `.^` with the grid matrices.
+- Passing `x` and `y` (the arrays) to `surf` or `contour` with a `Z` from the grid, or making `Z` from `x` and `y` instead of the grid.
+- Adding the residual instead of the squared residual, or forgetting to divide by $N$ at the end. Dividing by $N$ doesn't change the minimizer, but it changes the values.
+- Meshgridding the data $x_k, y_k$ instead of the parameters $m, b$.
+:::
+::::
+:::::
+
+## Up next: rolling downhill {#sec-visualizing-loss-next .unnumbered}
+
+The minimizer of the loss is at the bottom of the surface, in the center of the innermost contour. `fminsearch` finds it, but we haven't seen how. @sec-optimization introduces gradient descent, an algorithm that finds a minimizer by rolling downhill, one step at a time.

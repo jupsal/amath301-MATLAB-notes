@@ -325,7 +325,7 @@
     gdDeltaTZ: { mse: 0.05, l1: 0.05, linf: 0.02 },
     gdSpeed: 20,               // steps per second when playing: 5 (slow), 20 (normal) or 100 (fast)
     gdMaxSteps: 5000,          // stop after this many steps
-    gdTolerance: 1e-6,         // stop when a step moves less than this fraction of the plot's width
+    gdTolerance: 1e-6,         // stop when the norm of the gradient is less than this tolerance
     gdPathColor: '#ffffff',    // path color on the contour plot and on the surface
 
     // Axis labels. {unit} is replaced by the chosen unit ("$", "$ thousands", "$ millions").
@@ -364,7 +364,7 @@
   };
   const N = CONFIG.x.length;
   const meanOf = a => a.reduce((t, v) => t + v, 0) / a.length;
-  const stdOf = a => { const mu = meanOf(a); return Math.sqrt(a.reduce((t, v) => t + (v - mu) ** 2, 0) / a.length); };
+  const stdOf = a => { const mu = meanOf(a); return Math.sqrt(a.reduce((t, v) => t + (v - mu) ** 2, 0) / (a.length - 1)); };
   const XBAR = meanOf(CONFIG.x), SX = stdOf(CONFIG.x);      // years
   const YBAR = meanOf(CONFIG.y), SY = stdOf(CONFIG.y);      // dollars
   let UNIT_KEY = UNITS[CONFIG.units] ? CONFIG.units : 'thousands', U = UNITS[UNIT_KEY];
@@ -772,7 +772,9 @@
     const m2 = m - dt * gm, b2 = b - dt * gb;
     gd.path.push([m2, b2]);
     const k = gd.path.length - 1;
-    const stepLen = Math.hypot((m2 - m) / (M_RANGE[1] - M_RANGE[0]), (b2 - b) / (B_RANGE[1] - B_RANGE[0]));
+   // const stepLen = Math.hypot((m2 - m) / (M_RANGE[1] - M_RANGE[0]), (b2 - b) / (B_RANGE[1] - B_RANGE[0]));
+    // [gm_new, gb_new] = LI.grad(m, b);
+    const stepLen = Math.hypot(gm, gb)
     const outside = m2 < M_RANGE[0] || m2 > M_RANGE[1] || b2 < B_RANGE[0] || b2 > B_RANGE[1];
     if (!isFinite(m2) || !isFinite(b2) || outside) {
       gd.msg = 'warn:Left the plotted region (diverging?). Try a smaller Δt.';

@@ -1,0 +1,361 @@
+# Data preprocessing {#sec-preprocessing}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREPs for this topic: [Lesson 24 PREP: Scaling data]({{< var prep.lesson24 >}}) and [Lesson 25 PREP: Data preprocessing and overfitting]({{< var prep.lesson25 >}}).
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Apply z-score scaling to input data and explain why it helps the optimizer find better parameters.
+- Identify overfitting in a model by comparing its behavior on training data versus unseen data.
+- Recognize that overfitting reduces a model's predictive power for new or unseen data.
+- Split a dataset into training and testing sets and recognize why this is done.
+- Explain why a model that overfits to training data will perform poorly on testing data.
+:::
+
+**Data preprocessing** is what we do to the data *before* finding a regression model. This chapter covers two preprocessing steps: scaling the data (@sec-scaling) and splitting it into training and testing data (@sec-train-test). @sec-preprocessing-order puts them together.
+
+## Scaling data {#sec-scaling}
+
+::: {.motivation}
+The same data can be written in different units: years or years since 2018, dollars or millions of dollars. The units don't change what the data says, but they change how easy the model is to read and how fast an optimizer can find it.
+:::
+
+### Why scale the data? {#sec-why-scale}
+
+**Readability.** We already scaled the salary data when we first fit a line (@sec-modeling-trend): instead of the year, we used $X$, the years since 2018.
+
+```matlab
+year = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+X = year - 2018;      % years since 2018: an example of scaling
+salary = [710000, 786140, 796400, 859700, 882100, 912500, 961900];
+
+p1 = polyfit(year, salary, 1)        % raw data
+p1_scaled = polyfit(X, salary, 1)    % scaled data
+```
+
+| Data | Best-fit line |
+|:---|:---|
+| Raw, `year` | $y = 39075.71x - 78127912.86$ |
+| Scaled, `X` | $y = 39075.71X + 726878.57$ |
+
+: The same best-fit line, from raw and scaled data. {#tbl-scaled-line}
+
+Both models say the same thing, but the scaled one is easier to read: President Cauce's salary was about \$726,879 in 2018. The raw model says her salary was $-\$78{,}127{,}912$ in the year 0, which doesn't tell us anything helpful.
+
+**Optimizability.** The shape of the loss function (its **landscape**) affects how long an optimizer takes to find a minimizer, and which minimizer it finds. Run gradient descent in the [loss explorer](../files/loss_explorer_linear.html) with each choice of units, and record how many iterations it takes. Dollars is the slowest, then thousands of dollars, then millions of dollars, and z-scores (below) are the fastest.
+
+- **Dollars, thousands, or millions of dollars:** these don't change the shape of the landscape. Gradient descent takes the same path in each. The iteration counts differ only because the stopping rule checks whether the gradient is small, and changing the units changes how big the gradient is. In all three, the loss has a long, narrow valley. Gradient descent quickly gets into the valley, but then takes a long time to reach the bottom of it.
+- **Z-scores:** these change the shape of the landscape itself. The loss looks like a round bowl, nearly the same in all directions. Wherever we start, "downhill" points almost straight at the minimizer, so every step makes progress toward it.
+
+### Z-score scaling {#sec-z-score}
+
+The **z-score** of a data point is how many standard deviations it is above or below the mean of the data. For a data point $x_k$ in a dataset with mean $\mu$ and standard deviation $\sigma$,
+$$
+z_k = \frac{x_k - \mu}{\sigma}.
+$$
+$x_k$, $\mu$, and $\sigma$ all have the same units, so $z_k$ has **no units**. It doesn't depend on the scale of the problem (dollars or thousands of dollars). It only says how different a data point is from the rest of the data.
+
+Applying this to every data point gives a scaled dataset, $Z = (X - \mu)/\sigma$. Then:
+
+- the mean of $Z$ is 0 and its standard deviation is 1, and
+- in many cases, about 99% of the values of $Z$ are in $[-3, 3]$.
+
+So we know roughly where the scaled data and the parameters will be, whatever the original units. This makes it easier to choose plot limits and initial guesses (small values near 0), and it makes optimization faster. Scaling both the independent and the dependent variables gives the most benefit, and **we scale both for all problems from now on.**
+
+In MATLAB, [`mean`](https://www.mathworks.com/help/matlab/ref/mean.html) and [`std`](https://www.mathworks.com/help/matlab/ref/std.html) compute the mean and standard deviation:
+
+```matlab
+year = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+salary = [710000, 786140, 796400, 859700, 882100, 912500, 961900];
+
+% Scale the independent variable
+mu_x = mean(year);
+std_x = std(year);
+Z_x = (year - mu_x)/std_x
+
+% Scale the dependent variable
+mu_y = mean(salary);
+std_y = std(salary);
+Z_y = (salary - mu_y)/std_y
+```
+
+``` {.output}
+Z_x =
+
+   -1.3887   -0.9258   -0.4629         0    0.4629    0.9258    1.3887
+
+
+Z_y =
+
+   -1.5685   -0.6780   -0.5580    0.1824    0.4444    0.7999    1.3777
+```
+
+The scaled values are all close to 0.
+
+![The raw salary data (top) and the z-score scaled data (bottom). Only the numbers on the axes change: the shape of the data is the same.](../figures/scaling_raw_vs_z.png){#fig-scaling fig-alt="Two plots stacked vertically. Top: salary in thousands of dollars versus year, 2018 to 2024, seven blue circles rising from 710 to 962. Bottom: salary z-score versus year z-score, seven red squares in exactly the same pattern, with year z-scores from about -1.4 to 1.4 and salary z-scores from about -1.6 to 1.4."}
+
+::: {.callout-note appearance="simple"}
+Scaling changes the data, but in a known way that can be undone (@sec-unscaling). It doesn't change the shape of the data, so no information is lost.
+:::
+
+::: {.callout-note collapse="true"}
+## Z-scores and the best-fit line (optional)
+
+The least-squares line through data $(x, y)$ always passes through the point (mean of $x$, mean of $y$). After z-score scaling, both means are 0, so the best-fit line passes through $(0, 0)$: the intercept is always $b = 0$.
+
+The **correlation coefficient** measures how close data is to a line: $\pm 1$ means the data is exactly on a line, and 0 means there is no linear relationship. In z-score coordinates, the slope of the best-fit line *is* the correlation coefficient. For the salary data it is 0.987.
+:::
+
+### Undoing the scaling {#sec-unscaling}
+
+The best-fit line for the scaled data is
+
+```matlab
+p1 = polyfit(Z_x, Z_y, 1)   % about [0.9873, 0]
+```
+
+The intercept is 0 up to round-off error. What do slope 0.987 and intercept 0 mean for the salary? Scaling cost us the readability we wanted in the first place. Also, this model takes a z-score in and gives a z-score out. Plugging in a year doesn't work:
+
+```matlab
+polyval(p1, 2025)
+```
+
+``` {.output}
+ans =
+
+   1.9993e+03
+```
+
+This says President Cauce earned \$1,999 in 2025. The model expects a year z-score (between about $-3$ and $3$), so 2025 is far outside its data, and the output is a salary z-score, not dollars.
+
+<!-- NEW: the PREP says this is explored in class -->
+To use the model, undo the scaling. Solving $z = (x - \mu)/\sigma$ for $x$ gives
+$$
+x = \sigma z + \mu.
+$$
+To predict the salary in 2025:
+
+1. Scale the input with the mean and standard deviation of the $x$ data.
+2. Evaluate the model.
+3. Unscale the output with the mean and standard deviation of the $y$ data.
+
+```matlab
+z_2025 = (2025 - mu_x)/std_x;       % 1. scale
+z_pred = polyval(p1, z_2025);       % 2. evaluate
+salary_2025 = std_y*z_pred + mu_y   % 3. unscale
+```
+
+``` {.output}
+salary_2025 =
+
+   1.0004e+06
+```
+
+This is \$1,000,409, the same prediction as the unscaled best-fit line (@sec-polyfit).
+
+::: {.callout-warning}
+## Common mistake: mixing up which mean and standard deviation to use
+
+Inputs are scaled with `mu_x` and `std_x`. Outputs are unscaled with `mu_y` and `std_y`.
+:::
+
+:::: {.callout-tip collapse="true"}
+## Practice: scaling
+
+1. Why does z-score scaling help the optimizer?
+
+   a. It makes the data smaller so it loads faster.
+   b. It standardizes the loss landscape, removing long valleys and other irregularities.
+   c. It removes noise from the data.
+   d. It changes the shape of the model we are seeking to find.
+
+2. A student z-score scales their data into `Z_x` and `Z_y`, runs `p = polyfit(Z_x, Z_y, 2);`, and predicts the output at $x = 3000$, right in the middle of their raw data, with `output = polyval(p, 3000)`. The answer doesn't match the raw data at all. What went wrong? Select all that apply.
+
+   a. 3000 is not a valid input: the model was trained on z-scores, mostly in $[-3, 3]$. In this coordinate system, 3000 is far outside the data.
+   b. They should not use 2 in `polyfit`. Quadratic regression does not work well.
+   c. They should not use `polyval`. `polyval` expects raw data.
+   d. The output is a unitless z-score on the scale of `Z_y`. They need to convert it back to the scale of the raw data.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option b.
+2. Options a and d. They should scale 3000 with the mean and standard deviation of the $x$ data, evaluate the model, then unscale the output with the mean and standard deviation of the $y$ data.
+:::
+::::
+
+## Overfitting {#sec-overfitting}
+
+::: {.motivation}
+We have fit lines, polynomials, and models like the Gaussian. How do we decide which model is best? "That looks good" is subjective, and it doesn't work for data we can't plot.
+:::
+
+One measurable answer is the loss: compare the MSE of each model. For the salary data, try polynomials of degree 1 to 6:
+
+```matlab
+X = year - 2018;
+N = length(X);
+for n = 1:6
+    p = polyfit(X, salary, n);
+    loss = 1/N * sum((polyval(p, X) - salary).^2);
+    disp("The MSE for the degree " + n + " polynomial model is " + loss)
+end
+```
+
+| Degree | MSE |
+|:---|:---|
+| 1 | $1.58 \times 10^{8}$ |
+| 2 | $1.36 \times 10^{8}$ |
+| 3 | $9.79 \times 10^{7}$ |
+| 4 | $9.66 \times 10^{7}$ |
+| 5 | $4.45 \times 10^{7}$ |
+| 6 | about 0 (round-off error) |
+
+: MSE of the best-fit polynomial of each degree, for the salary data. {#tbl-mse-degree}
+
+Each `polyfit` model has the smallest MSE among all polynomials *of its degree*, so a higher degree always has a lower (or equal) MSE. The degree-6 polynomial has MSE 0: it goes through all 7 data points exactly. It is an interpolating polynomial (@sec-interpolation). In general, a polynomial of degree $N - 1$ fit to $N$ data points always interpolates the data.
+
+Is the degree-6 model the best? Plot the models:
+
+::: {.panel-tabset}
+## Within the data
+
+![Degree 1, 4, and 6 fits to the salary data. The degree-6 polynomial passes through every point, but wiggles between them.](../figures/overfitting_fits.png){#fig-overfitting-fits fig-alt="Salary in thousands of dollars versus years from 2018, with seven black data points. A solid blue line and a dashed orange degree-4 curve follow the upward trend closely. A dotted purple degree-6 curve passes through every data point but wiggles: it rises to about 795 near year 0.6, dips below 790 near year 1.5, and overshoots to about 970 near year 5.8."}
+
+## Two years past the data
+
+![The same fits, extended two years past the data. The line and the degree-4 polynomial continue the trend. The degree-6 polynomial predicts a salary of about $-\$3.9$ million in 2026.](../figures/overfitting_extrapolation.png){#fig-overfitting-extrapolation fig-alt="The same three fits for years 0 to 8, with a gray vertical line at year 6 marking the end of the data. The blue line and the orange degree-4 curve continue upward to about 1,040 and 1,050 thousand at year 8. The purple degree-6 curve turns sharply downward after year 6 and reaches about -3,900 thousand at year 8."}
+:::
+
+The degree-6 model has the lowest error but is clearly not the best model. This is called **overfitting**: adding complexity to a model (here, a higher degree) lowers the error, but doesn't make a better model. The model fits the data better, including its noise, instead of fitting the trend.
+
+**Overfitting lowers the error but makes the model worse at predicting data it hasn't seen.**
+
+:::: {.callout-tip collapse="true"}
+## Practice: overfitting
+
+1. True or false: adding complexity to a model (by adding more parameters) always gives a better model.
+2. What do you expect from a model that has been overfit to the data?
+
+   a. Low error, bad prediction capabilities away from the data.
+   b. Low error, great prediction capabilities away from the data.
+   c. High error, bad prediction capabilities away from the data.
+   d. The model ignores noise in the data and captures the underlying trend.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. False. More complexity always lowers (or keeps) the error on the data, but can lead to overfitting.
+2. Option a.
+:::
+::::
+
+## Training and testing data {#sec-train-test}
+
+::: {.motivation}
+The error on the data can't detect overfitting: it always goes down as the model gets more complex. Instead, we test the model the way we'll use it, on data it hasn't seen.
+:::
+
+From now on, finding the best parameters of a model by minimizing a loss function is called **training** the model.
+
+To check a model on unseen data, we pretend we don't know some of the data. We split the data into two sets:
+
+- **Training data:** a random selection of the data (for example, 70%). We train the model on it, by minimizing the loss for the training data only. Up to now, we have used all of the data as training data.
+- **Testing data:** the rest of the data. We apply the trained model to it and calculate the error.
+
+Comparing the error on the testing data lets us compare models fairly, and detect overfitting: an overfit model has a low training error but a high testing error.
+
+### Splitting the data in MATLAB {#sec-split-matlab}
+
+1. **Set a random seed** with [`rng`](https://www.mathworks.com/help/matlab/ref/rng.html), for example `rng(0)`. This makes the "random" shuffle the same every time we run the code, so our results are reproducible.
+2. **Shuffle the indices** with [`randperm`](https://www.mathworks.com/help/matlab/ref/randperm.html). For $N$ data points, `randperm(N)` contains each of the indices $1, 2, \dots, N$ exactly once, in a random order. For example, with $N = 7$ it might be `[3, 7, 1, 5, 6, 2, 4]`.
+3. **Build the training set.** The number of training points is `n_train = round(0.7*N)` for 70%. The first `n_train` shuffled indices are the training indices, `train_id`. Use them to index the data.
+4. **Build the testing set.** The rest of the shuffled indices are the testing indices, `test_id`.
+
+```matlab
+year = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
+X = year - 2018;
+salary = [710000, 786140, 796400, 859700, 882100, 912500, 961900];
+
+% Step 1: fix the random number generator, for reproducibility
+rng(0)
+
+% Step 2: shuffle the indices 1:N
+N = length(X);
+rand_indices = randperm(N);
+
+% Step 3: the training data (70%)
+n_train = round(0.7*N);
+train_id = rand_indices(1:n_train);
+X_train = X(train_id);
+salary_train = salary(train_id);
+
+% Step 4: the testing data (the rest)
+test_id = rand_indices(n_train+1:end);
+X_test = X(test_id);
+salary_test = salary(test_id);
+```
+
+With $N = 7$, `n_train = round(4.9) = 5`, so 5 points are used for training and 2 for testing. Change the number in `rng` or the `0.7` to get a different split.
+
+![One possible split of the salary data, with the shuffled indices `[3, 7, 1, 5, 6, 2, 4]`: the first 5 are training data and the last 2 are testing data.](../figures/train_test_split.png){#fig-train-test fig-alt="Salary in thousands of dollars versus years from 2018. Five data points, at years 0, 2, 4, 5, and 6, are blue circles labeled training data (70 percent). Two, at years 1 and 3, are red squares labeled testing data (30 percent)."}
+
+<!-- NEW: example numbers for the split in the figure -->
+For the split in @fig-train-test, here are the training and testing errors of the best-fit polynomials, trained on the 5 training points:
+
+| Degree | Training MSE | Testing MSE |
+|:---|:---|:---|
+| 1 | $1.42 \times 10^{7}$ | $8.25 \times 10^{8}$ |
+| 2 | $1.30 \times 10^{7}$ | $7.81 \times 10^{8}$ |
+| 3 | $1.07 \times 10^{7}$ | $6.98 \times 10^{8}$ |
+| 4 | about 0 | $1.05 \times 10^{9}$ |
+
+: Training and testing errors for one split of the salary data. {#tbl-train-test-error}
+
+The degree-4 polynomial interpolates the 5 training points, so its training error is 0, but it has the largest testing error: it is overfit. With only 2 testing points, the testing errors depend a lot on which points were chosen, so a different split can rank the other models differently.
+
+:::: {.callout-tip collapse="true"}
+## Practice: training and testing data
+
+1. Which is a reason for splitting the data into training and testing sets?
+
+   a. To make the optimization faster.
+   b. To detect overfitting.
+   c. To make sure we use all the data for training.
+   d. Because `fminsearch` requires it.
+
+2. True or false: training on a different random training/testing split always gives the same model.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option b.
+2. False. A different split trains the model on different data points, so the parameters change.
+:::
+::::
+
+## Putting it together: scaling and splitting {#sec-preprocessing-order}
+
+The goal of splitting is to hide the testing data from the model during training, so we can see how well it does on data it has never seen. That includes the scaling: the mean and standard deviation used for scaling are part of the model, so they must come from the training data only.
+
+The correct order:
+
+1. Split the data into training and testing data.
+2. Z-score scale the training data, using the mean and standard deviation **of the training data**.
+3. Z-score scale the testing data, using the mean and standard deviation **of the training data**.
+4. Train the model on the scaled training data.
+5. Test the model on the scaled testing data.
+
+::: {.callout-warning}
+## Common mistakes: scaling and splitting
+
+- **Scaling before splitting.** The mean and standard deviation of all the data include the testing data, so information about the testing data leaks into the model.
+- **Scaling the testing data with its own mean and standard deviation.** The model was trained on data scaled with the training mean and standard deviation. Every input to the model has to be scaled the same way, including the testing data, just like the input 2025 in @sec-unscaling.
+- **Testing on unscaled (raw) testing data.** The model expects scaled inputs.
+:::
+
+<!-- TODO: add the Lesson 24 and 25 exercises once the MATLAB files are posted. -->

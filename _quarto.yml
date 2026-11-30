@@ -48,11 +48,15 @@ book:
         - data-science/interpolation.qmd
         - data-science/regression.qmd
         - data-science/minimizing-loss.qmd
+        - data-science/visualizing-loss.qmd
+        - data-science/optimization.qmd
+#        - data-science/preprocessing.qmd
 
   # Reference pages, listed as appendices (Appendix A, B, ...).
   appendices:
     - reference/style-guide.qmd
     - reference/loading-data.qmd
+    - reference/loss-functions-for-regression.qmd
 
 format:
   html:

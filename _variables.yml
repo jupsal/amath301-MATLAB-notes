@@ -32,6 +32,8 @@ prep:
   lesson20: "https://edstem.org/us/courses/100233/lessons/174528"    # Regression
   lesson21: "https://edstem.org/us/courses/100233/lessons/174530"    # Regression by minimizing loss function
   lesson22: "https://edstem.org/us/courses/100233/lessons/174532"    # Optimization, gradient descent, 2D plots
+  lesson24: "https://edstem.org/us/courses/100233/lessons/188249"    # Preprocessing data, scaling
+  lesson25: "https://edstem.org/us/courses/100233/lessons/174538"    # Train test split
   functions: "#"
 
 # Homework and quiz checkpoints: what is covered "up through here".
@@ -48,6 +50,6 @@ checkpoints:
   HW8: "Coding Homework 8, Practice Quiz 8"
   HW9: "Coding Homework 9, Practice Quiz 9"
   HW10: "Coding Homework 10, Practice Quiz 10"
-  Exam2: "Exam 2"
+  Exam3: "Exam 3"
   # control-flow: "Homework 4 and Quiz 4"
   #$functions: "Homework 5 and Quiz 5"

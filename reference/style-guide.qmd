@@ -1,6 +1,6 @@
 # MATLAB plotting reference {#sec-style-guide}
 
-A reference for making clear, readable figures in MATLAB. @sec-plotting introduces these commands; this guide collects them in one place, with more options and examples.
+A reference for making clear, readable figures in MATLAB. @sec-plotting introduces these commands, and @sec-visualizing-loss introduces surface and contour plots; this guide collects them in one place, with more options and examples.
 
 ## Figures, axes, and lines {#figures-axes}
 
@@ -56,11 +56,8 @@ You may also see this written without parentheses, as `figure 10`. It does the s
 
 **Why this is useful:** a plain `figure` opens a brand-new window every time you run your code, so windows pile up. With `figure(10)`, rerunning your code reuses the same window. Giving each problem its own number (e.g., `figure(1)` for Problem 1, `figure(2)` for Problem 2) keeps everything organized.
 
-**Watch out:** grabbing an existing figure keeps whatever was already in it. To wipe it clean before plotting again, add `clf` ("clear figure") right after:
-
 ```matlab
 figure(10)
-clf              % remove everything from figure 10
 plot(x, y)
 ```
 
@@ -70,7 +67,6 @@ You can save a figure in a variable when you create it. This gives you a name to
 
 ```matlab
 fig = figure(1);
-clf
 plot(x, y)
 title("Graph of y = x^2 - 3")
 
@@ -366,7 +362,6 @@ x_coarse = linspace(-1, 1, 5);
 x_fine   = linspace(-1, 1, 500);
 
 fig = figure(1);
-clf
 
 subplot(2, 1, 1)        % 2 rows, 1 column, position 1 (top)
 plot(x_coarse, x_coarse.^2 - 3)
@@ -387,7 +382,6 @@ Each subplot is its own set of axes, so it needs its own labels and title. Decor
 
 ```matlab
 fig = figure(1);
-clf
 
 % Top subplot
 subplot(2, 1, 1)
@@ -416,7 +410,6 @@ To add a title above all the subplots, use `sgtitle` ("subplot grid title"):
 
 ```matlab
 fig = figure(1);
-clf
 
 subplot(2, 1, 1)
 % ... top subplot ...
@@ -442,6 +435,109 @@ plot(x_fine, x_fine.^2 - 3)
 ```
 
 MATLAB recommends this newer version because it gives you more control over spacing. Either one is fine for this class; we'll use `subplot`.
+
+
+## Surface and contour plots {#sec-surface-contour}
+
+A function of two variables, $z = f(x, y)$, is plotted as a surface or as
+contour lines. See @sec-visualizing-loss for an explanation on how this works. 
+
+### Setting up the grid (`meshgrid`) {#meshgrid-ref}
+
+Surface and contour plots need the value of the function at every grid point. Make the grid with `meshgrid`, then evaluate the function on it using element-wise operations (`.*`, `./`, `.^`).
+
+```matlab
+x = linspace(-2, 6.5, 100);
+y = linspace(-4, 4.5, 100);
+[X_grid, Y_grid] = meshgrid(x, y);
+
+f = @(x, y) (x - 2).^2 + (y + 1).^2 + 5*sin(x).*sin(y) + 100;
+Z = f(X_grid, Y_grid);
+```
+
+**Tip:** about 100 points in each direction gives a smooth plot. The number of grid points is the product, so 1000 in each direction is a million points and can be slow.
+
+### Surface plots (`surf`, `surfc`) {#surf-ref}
+
+```matlab
+fig = figure(1);
+surf(X_grid, Y_grid, Z)
+xlabel("x")
+ylabel("y")
+zlabel("f(x, y)")
+title("Surface plot of f(x, y)")
+```
+
+`surfc` draws the same surface with a contour plot underneath it.
+
+### Contour plots (`contour`, `contourf`) {#contour-ref}
+
+```matlab
+fig = figure(2);
+contour(X_grid, Y_grid, Z, 30)    % 30 contour lines
+xlabel("x")
+ylabel("y")
+title("Contour plot of f(x, y)")
+```
+
+| Command | What it draws |
+|----|----|
+| `contour(X_grid, Y_grid, Z)` | Contour lines; MATLAB chooses how many. |
+| `contour(X_grid, Y_grid, Z, n)` | `n` contour lines. |
+| `contour(X_grid, Y_grid, Z, "ShowText", "on")` | Contour lines labeled with their values. |
+| `contourf(X_grid, Y_grid, Z)` | Filled contours: the spaces between the lines are colored in. |
+
+A contour plot is an ordinary set of axes, so you can draw on top of it with [`hold on`](#hold-on) and `plot`. For example, to mark a minimizer:
+
+```matlab
+hold on
+plot(x_min, y_min, "Marker", "o", "Color", "r", "LineWidth", 2, ...
+     "LineStyle", "none", "DisplayName", "Minimizer")
+legend
+```
+
+### Colors (`colormap`, `colorbar`) {#colormap}
+
+The **colormap** chooses which color goes with which height. Change it with `colormap`, and add a **colorbar**, a key showing which color goes with which value, with `colorbar`:
+
+```matlab
+colormap(turbo)
+colorbar
+```
+
+`parula` is MATLAB's default. Others include `turbo`, `hot`, `cool`, and `gray`; the full list is at the end of the [colormap documentation](https://www.mathworks.com/help/matlab/ref/colormap.html).
+
+**Tip:** a contour plot without a colorbar doesn't say which contours are high and which are low. Add one, or label the contours with `"ShowText", "on"`.
+
+### Viewing angle (`view`) {#view}
+
+`view(az, el)` sets the angle you look at a 3D plot from: the azimuth `az` (turning around the plot) and the elevation `el` (looking from above or from the side), in degrees.
+
+```matlab
+view(-37.5, 30)   % MATLAB's default 3D view
+view(45, 60)      % from a different side, and from higher up
+view(2)           % straight down from above, like a contour plot
+```
+
+You can also rotate the plot with the mouse, using the rotate button in the figure toolbar.
+
+### The z-axis and transparency (`zlim`, `alpha`) {#zlim-alpha}
+
+`zlim` works like [`xlim` and `ylim`](#axis-limits), for the height. `alpha` sets the transparency of a surface, from `0` (invisible) to `1` (solid, the default). A partly transparent surface lets you see the contours under a `surfc` plot.
+
+```matlab
+surfc(X_grid, Y_grid, Z)
+zlim([95, 160])
+alpha(0.7)
+```
+
+### Smooth surfaces (`"EdgeColor"`, optional) {#edgecolor}
+
+With many grid points, the black grid lines on a `surf` plot can make the surface look dark. Turn them off with `"EdgeColor", "none"`:
+
+```matlab
+surf(X_grid, Y_grid, Z, "EdgeColor", "none")
+```
 
 
 ## Math in labels with LaTeX (optional) {#latex}
@@ -503,7 +599,6 @@ Use `exportgraphics` to save a figure as an image or PDF you can submit or put i
 
 ```matlab
 fig = figure(1);
-clf
 plot(x, y)
 title("Graph of y = x^2 - 3")
 
@@ -548,7 +643,6 @@ y3 = 1 + sin(2*pi*t3);
 
 % Create (or grab) figure 1, name it fig, and clear it
 fig = figure(1);
-clf
 
 % Plot each line with its own style and name
 name1 = "N = " + N1;
@@ -609,6 +703,7 @@ Before you submit a figure, check:
 
 -   [ ] Is the x-axis labeled (with units, if any)?
 -   [ ] Is the y-axis labeled (with units, if any)?
+-   [ ] For a surface plot, is the z-axis labeled? For a surface or contour plot, is there a colorbar (or labeled contours)?
 -   [ ] Can the extent of the lines be seen, or do you need to change the x and y limits?
 -   [ ] If there are subplots, does each one have its own axis labels and title?
 -   [ ] Does the figure have a title that says what it shows?

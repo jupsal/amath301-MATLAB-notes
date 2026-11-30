@@ -158,6 +158,8 @@ The best-fit line is the minimizer $(m, b)$ of $E(m, b)$.
 ## Try it: the loss landscape
 
 [Loss explorer: linear model](../files/loss_explorer_linear.html) shows $E(m, b)$ for the salary data as a contour plot. Move the point $(m, b)$ and watch the line and its residuals change. The minimum of the loss is at the center of the smallest contour. [Loss explorer: Gaussian model](../files/loss_explorer_gaussian.html) does the same for the spectroscopy data.
+
+@sec-visualizing-loss shows how to make these plots in MATLAB.
 :::
 
 

@@ -1,0 +1,483 @@
+# Optimization and gradient descent {#sec-optimization}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 22 PREP: Optimization, the gradient descent algorithm, and visualizing 2D functions]({{< var prep.lesson22 >}}).
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Recognize and define the "objective function" in an optimization problem.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Recognize the steps of the gradient descent algorithm.
+- Implement the gradient descent algorithm.
+:::
+
+## Optimization {#sec-optimization-intro}
+
+::: {.motivation}
+To find a regression model, we minimize a loss function. This is an example of **optimization**, which you may remember from calculus. Machine learning, neural networks, and large language models (like ChatGPT) all use optimization to find the best response to an input. One reason these tools have become so powerful is that optimization algorithms have become more efficient.
+:::
+
+**Optimization** is finding the maximum or minimum of a function. The function we are trying to maximize or minimize is called the **objective function**. It can be a function of one variable, or of several variables (equivalently, of an array, as with `fminsearch`). For regression, the objective function is the loss function.
+
+- In an **unconstrained** optimization problem, any value of $x$ is allowed.
+- In a **constrained** optimization problem, only certain values of $x$ are allowed. The restrictions are called **constraints**. For example, a manufacturer deciding how many items to make to maximize profit may be limited by supplies or labor hours.
+
+We only work with unconstrained optimization problems in this class.
+
+::: {.callout-note collapse="true"}
+## Other examples of optimization 
+
+- Seattle-based shipping companies minimize fuel by finding the best delivery route across multiple stops.
+- Airlines set ticket prices that maximize revenue, knowing that higher prices mean fewer passengers.
+- Civil engineers design bridges that use the least steel while still meeting safety requirements.
+- Electronics manufacturers minimize heat output from a circuit board while maintaining processing speed.
+- Pharmacologists find the dose of a drug that maximizes its therapeutic effect while minimizing side effects.
+
+Optimization is its own subfield of applied mathematics, one you could spend an entire career studying. Over the last few decades, UW has been one of the world leaders in optimization research. Professors in the UW Applied Mathematics and Mathematics departments work on speeding up machine learning algorithms, modeling the spread of COVID-19, futures trading algorithms, and more.
+:::
+
+## Minimum and minimizer {#sec-argmin}
+
+When we minimize a function $f(x)$, we can mean two things (@sec-minimizer):
+
+| | Notation | Meaning | For $f(x) = (x - 1)^2$ |
+|:---|:---|:---|:---|
+| Minimum | $\min_x f(x)$ | The smallest value of $f$: $\min_x f(x) = \bar f$ means $\bar f \le f(x)$ for all $x$. | $0$ |
+| Minimizer | $\operatorname{argmin}_x f(x)$ | The $x$ value where the minimum occurs. | $1$, since $f(1) = 0$ |
+
+: Minimum and minimizer. {#tbl-argmin}
+
+"argmin" is short for "argument of the minimum": the input to $f$ that gives the
+minimum. **Optimization algorithms find the argmin.** The minimum is then
+$f(\operatorname{argmin}_x f(x))$. The argmin is also called the *minimizer.*
+
+### Maximizing by minimizing {#sec-maximize}
+
+All optimization algorithms are designed to find work with minimization. This is
+only a convention: it makes algorithms easier to compare. To maximize a function
+$g(x)$, minimize $h(x) = -g(x)$ instead. Flipping the graph upside down turns
+the maximum of $g$ into the minimum of $h$: 
+$$ \max_x g(x) = -\min_x
+\bigl(-g(x)\bigr), \qquad \operatorname{argmax}_x g(x) = \operatorname{argmin}_x
+\bigl(-g(x)\bigr).
+$$
+
+For example, to maximize $g(x) = -x^2 + 3$, minimize $h(x) = -g(x) = x^2 - 3$. Setting $h'(x) = 2x = 0$ gives $\operatorname{argmin}_x h(x) = 0$ and $\min_x h(x) = h(0) = -3$. So $\operatorname{argmax}_x g(x) = 0$ and $\max_x g(x) = -(-3) = 3$.
+
+::: {.panel-tabset}
+## 1. $g(x)$
+
+![$g(x) = -x^2 + 3$. We want its maximum.](../figures/maximize_step1_g.png){fig-alt="A downward parabola g(x) in blue for x from -3 to 3, with its highest point at (0, 3)."}
+
+## 2. $h(x) = -g(x)$
+
+![$h(x) = -g(x)$ is $g$ flipped upside down.](../figures/maximize_step2_h.png){fig-alt="The blue downward parabola g(x) and an orange upward parabola h(x), its mirror image across the x axis. They cross the x axis at the same two points."}
+
+## 3. Minimize $h$
+
+![The minimum of $h$ is $-3$, at $x = 0$.](../figures/maximize_step3_min_h.png){fig-alt="The same two parabolas, with a red dot at the lowest point of h, (0, -3)."}
+
+## 4. The maximum of $g$
+
+![The argmin of $h$ is the argmax of $g$, $x = 0$, and the maximum of $g$ is $-(-3) = 3$.](../figures/maximize_step4_max_g.png){fig-alt="The same two parabolas, with red dots at the lowest point of h, (0, -3), and the highest point of g, (0, 3), directly above it."}
+:::
+
+When in doubt, draw a simple example like this one.
+
+:::: {.callout-tip collapse="true"}
+## Practice: minimization and maximization
+
+1. We want to find the minimum of $f(x) = 3\sin(x^2 - x) + e^x$. What is the objective function?
+
+   a. $3\sin(x^2 - x)$
+   b. $e^x$
+   c. $3\sin(x^2 - x) + e^x$
+   d. $3\cos(x^2 + x)\cdot(2x - 1) + e^x$
+
+2. $\cos(x)$ has a maximum at $x = 0$, and $\cos(0) = 1$. Which is the correct way to say this?
+
+   a. $x = 0$ is the argmax and $y = 1$ is the maximum.
+   b. $x = 0$ is the maximum and $y = 1$ is the argmax.
+   c. $x = 0$ is the argmin and $y = 1$ is the maximum.
+   d. $x = 0$ is the argmax and $y = 1$ is the minimum.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option c. The objective function is the whole function we are minimizing. Option d is (almost) its derivative.
+2. Option a. The argmax is the input, $x = 0$, and the maximum is the output, $\cos(0) = 1$.
+:::
+::::
+
+## Local and global minimizers {#sec-local-global}
+
+So far we have used `fminsearch` (@sec-fminsearch) as a black box: give it a function handle and an initial guess, and it finds a minimizer. But it's important to understand how optimization algorithms work, so we can tell when things go wrong and build more powerful tools.
+
+- A **local minimizer** is a value $x^*$ with $f(x^*) \le f(x)$ for all $x$ *near* $x^*$: the bottom of a valley.
+- The **global minimizer** is the value of $x$ where $f(x)$ is the smallest of all.
+
+For example, $f(x) = x^4 - 4x^2 + x$ has two valleys:
+
+```matlab
+f = @(x) x.^4 - 4*x.^2 + x;
+minimizer = fminsearch(f, 0.2)
+```
+
+``` {.output}
+minimizer =
+
+    1.3470
+```
+
+![Starting from $x_0 = 0.2$, `fminsearch` finds the local minimizer $x \approx 1.347$. The global minimizer is $x \approx -1.473$.](../figures/local_vs_global_minimizer.png){#fig-local-global fig-alt="The curve f(x) = x^4 - 4x^2 + x for x from -3 to 3. It has a deep valley on the left, with its lowest point near (-1.47, -5.44) marked by a black square labeled global minimizer, a small hill near x = 0 where a purple triangle marks the initial guess x0 = 0.2, and a shallower valley on the right with its lowest point near (1.35, -2.62) marked by a red dot labeled local minimizer from fminsearch."}
+
+`fminsearch` found a local minimizer that isn't the global minimizer. A different initial guess, such as $x_0 = -1$, finds the global minimizer. We can only tell because we can plot $f$. A loss function with two variables can still be plotted (@sec-visualizing-loss), but most loss functions have more (three for the Gaussian model, @sec-gaussian-fit), so we can't make a plot that shows the minimum clearly.
+
+Most optimization algorithms only find local minimizers. For regression, a local minimizer of the loss may not be the model with the smallest error. So we shouldn't trust the output of an optimization algorithm blindly.
+
+The algorithm `fminsearch` uses is beyond the scope of this class. Instead, we learn another simple but important one: gradient descent. Variations of gradient descent are used in more advanced regression, such as machine learning.
+
+## Gradient descent {#sec-gradient-descent}
+
+::: {.motivation}
+Gradient descent is the optimization algorithm behind machine learning. It is simple enough to write in a few lines of code.
+:::
+
+The idea behind gradient descent is a marble rolling downhill:
+
+1. Start the marble at some point.
+2. Let the marble go and watch it roll downhill.
+3. The marble stops rolling at a local minimum.
+
+The marble rolls continuously, and it always knows which way is downhill. A computer can't follow the shape of the function continuously, so it checks which way is downhill in discrete steps. The role of gravity is played by the derivative.
+
+Start from an initial guess $x_0$, as for Newton's method (@sec-newton). Each step answers two questions:
+
+1. **Which direction is downhill?** The negative of the derivative, $-f'(x)$, points downhill. If $f'(x) > 0$, the function goes up to the right, so downhill is to the left.
+2. **How far should we step?** We choose a fixed **step size** $h > 0$. In machine learning, the step size is called the **learning rate** and is often written $\alpha$.
+
+Together, these give the **gradient descent** update:
+$$
+x_{k+1} = x_k - h\, f'(x_k).
+$$
+
+We repeat this until we are close enough to a minimizer, where $f'(x_k)$ is close to 0. 
+
+::: {.callout-note appearance="simple"}
+This is like forward Euler (@sec-forward-euler). Forward Euler approximates a
+continuous trajectory by taking small steps along the slope, and becomes exact
+as $h \to 0$. Gradient descent approximates the marble's continuous rolling by
+taking small steps downhill. In fact, gradient descent is forward
+Euler with step $\Delta t = h$ applied to the ODE $$x'(t) = -f'(x(t)).$$
+:::
+
+### Choices for gradient descent {#sec-step-size}
+Gradient descent has a few parameters we can tweak. Changing these can
+significantly change the results of the algorithm. 
+
+#### Initial guess
+The choice of initial guess changes the minimizer found, similar to Newton's
+method. 
+
+::: {.callout-note collapse="true"}
+## Animation: the effect of the step size
+
+![Gradient descent on $f(x) = x^4 - 4x^2 + x$ starting from $x_0 = 2$, with a larger step size ($h = 0.1$, top) and a smaller one ($h = 0.02$, bottom). The animation writes the step size as $\alpha$. With $h = 0.1$, the first step overshoots the valley all the way to $x = 0.3$, then the iterates come back and settle at $x \approx 1.347$. With $h = 0.02$, the iterates move steadily down into the valley.](../figures/gradient_descent_step_size.gif){fig-alt="Two animated panels of gradient descent on the curve x^4 - 4x^2 + x for x from -0.5 to 3, both starting from x0 = 2. In the top panel, with step size 0.1, the first step jumps past the valley to x = 0.3 near the top of the hill, and the next steps come back into the valley near x = 1.35. In the bottom panel, with step size 0.02, the point moves down into the same valley in small steps."}
+
+:::
+
+#### Step size, $h$
+The choice of step size also impacts the result of the algorithm. Sometimes it will cause the algorithm to be slow, and sometimes it can make the algorithm fail (diverge). Finding the sweet spot can be a challenge. 
+
+- **Too small:** each step barely moves, so it takes many steps to converge.
+
+- **Too large:** a step can overshoot the minimizer, so the iterates bounce
+        around and may never converge. *This should remind you of forward Euler!*
+
+### Pseudocode {#sec-gd-pseudocode}
+
+```{.text code-line-numbers="false"}
+Algorithm: Find a local minimizer of f(x) using gradient descent.
+
+Inputs:  The derivative f'(x), an initial guess x0, a step size h,
+         a tolerance tol, and a maximum number of steps.
+Outputs: An approximate minimizer of f(x).
+
+Steps:
+1. Start at the initial guess, x0.
+2. Repeat, up to the maximum number of steps:
+    a) Take one step downhill, replacing x with the new approximation: x = x - h * f'(x).
+    b) Stop IF the derivative is close to zero, |f'(x)| < tol
+    c) Otherwise, repeat.
+3. Display the approximate argmin. The minimum is f(argmin).
+```
+
+:::: {.callout-tip collapse="true"}
+## Practice: gradient descent
+
+1. Suppose $f(x) = x^2$. We run gradient descent with step size $h = 0.1$, starting at $x_0 = 3$. What is $x_1$?
+
+2. At some step, $x_k = 1$ and $f'(1) = -4$. Which is true?
+
+   a. $x_{k+1} = x_k$
+   b. $x_{k+1} < x_k$
+   c. $x_{k+1} > x_k$
+   d. We have no way of knowing.
+
+3. Suppose you run gradient descent with a very large step size $h$. What might you see?
+
+   a. The algorithm converges slowly but reliably.
+   b. The algorithm overshoots the minimum and may not find a minimum.
+   c. The algorithm always finds the global minimum.
+   d. The algorithm stops immediately.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. $f'(x) = 2x$, so $x_1 = 3 - 0.1 \cdot 6 = 2.4$.
+2. Option c. $x_{k+1} = 1 - h \cdot (-4) = 1 + 4h > 1$. The derivative is negative, so downhill is to the right.
+3. Option b.
+:::
+::::
+
+::::: {.exercise}
+### Exercise: The 1D gradient descent algorithm {#sec-ex-gradient-descent}
+
+**Lesson files:** [Lesson_22_1D_grad_descent.m (starter)](../files/Lesson_22_1D_grad_descent.m) · [Lesson_22_1D_grad_descent.m (completed)](../files/Lesson_22_1D_grad_descent_Completed.m)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize and define the "objective function" in an optimization problem.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Recognize the steps of the gradient descent algorithm.
+- Implement the gradient descent algorithm.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+We want the local minima of $f(x) = \sin(x) + 0.1x^2$. We can plot this function and take its derivative, but we can't find its minimizers exactly, because we can't solve $f'(x) = \cos(x) + 0.2x = 0$ exactly. It also has several local minima. Gradient descent uses the update
+$$
+x_{k+1} = x_k - h\, f'(x_k),
+$$
+where $h > 0$ is the step size.
+
+- **Task 1:** Define $f(x)$ and $f'(x)$ as anonymous functions called `f` and `fp`.
+- **Task 2:** Plot $f(x)$ on the interval $[-10, 10]$. How many minima can you identify visually?
+- **Task 3:** Implement one step of gradient descent using $h = 0.1$ and initial guess $x_0 = -5$.
+- **Task 4:** Implement the full gradient descent in a `for` loop, using the parameters from Task 3 and a tolerance of $10^{-6}$. Save the argmin to `x_min`. Print the minimum you find and compare it to the plot. Hint: what is the tolerance here? When do we know to stop?
+- **Task 5:** Mark `x_min` on the plot.
+- **Task 6:** Repeat the tasks with $x_0 = 7.5$. Save the argmin to `x_min2`. Print the result: is it the same as before or different? What does it correspond to on the plot of $f(x)$?
+- **Task 7:** Mark `x_min2` on the plot.
+
+**Optional (completed in class):**
+
+- **Task 8:** Explore different parameter choices: $x_0 = -1.5$; $h = 0.01$; $h = 0.5$; $h = 2.0$.
+- **Task 9:** Discuss what you find.
+
+::: {.callout-note collapse="true"}
+## Animation: gradient descent from two initial guesses
+
+![Gradient descent on $f(x) = \sin(x) + 0.1x^2$ with $h = 0.1$, starting from $x_0 = -5$ and from $x_0 = 7.5$.](../figures/gradient_descent_two_starts.gif){fig-alt="Animated plot of f(x) = sin(x) + 0.1x^2 for x from -10 to 10, which has a deep valley near x = -1.3 and a shallower one near x = 3.8. A blue point starting at x = -5 rolls into the deep valley, and an orange point starting at x = 7.5 rolls into the shallower valley. An iteration counter is shown in the corner."}
+:::
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- One step from $x_0 = -5$ gives $x_1 = -5 - 0.1 f'(-5) \approx -4.928$. Note that $f(x_1)<f(x_0)$. 
+- From $x_0 = -5$, gradient descent finds the global minimizer $x \approx -1.306$ (minimum $f \approx -0.795$). From $x_0 = 7.5$, it finds a local minimizer $x \approx 3.837$ (minimum $f \approx 0.832$). Different initial guesses can find different local minimizers.
+- A smaller step size takes many more steps ($h = 0.01$ needs about 1000). A larger one can be faster ($h = 0.5$ needs about 20), but too large ($h = 2$) can bounce around and never converge.
+
+**Common mistakes**
+
+- Stepping uphill: the update is $x - h f'(x)$, with a minus sign.
+- Confusing the minimizer and the minimum: `x_min` is the argmin, and `f(x_min)` is the minimum.
+- Stopping when $f(x_k)$ is small. The minimum doesn't have to be 0, we should stop when $f'(x_k)$ is small. 
+:::
+::::
+:::::
+
+<!-- NEW: Lesson 23. Paste at the end of data-science/optimization.qmd, after the 1D gradient descent exercise. -->
+
+## Gradient descent in two dimensions {#sec-gd-2d}
+
+::: {.motivation}
+Loss functions have one variable for each parameter of the model: two for a line, three for a Gaussian, and millions for a neural network. Gradient descent works the same way in any number of dimensions, so it can find the best-fit parameters of any of these models.
+:::
+
+In 1D, gradient descent finds a local minimizer of $f(x)$ with
+$$
+x_{k+1} = x_k - h\, f'(x_k),
+$$
+taking discrete steps in the downhill direction, $-f'(x_k)$. To see what changes in two dimensions, we use the function from @sec-2d-plots,
+$$
+f(x, y) = (x - 2)^2 + (y + 1)^2 + 5\sin(x)\sin(y) + 100.
+$$
+
+### The input is an array {#sec-gd-2d-array}
+
+In 2D, a minimizer is a pair of numbers $(x, y)$. We keep track of each guess as an array,
+$$
+p_k = \begin{bmatrix} x_k \\ y_k \end{bmatrix}.
+$$
+This is the same packaging as for `fminsearch` (@sec-regression-fminsearch) and for systems of ODEs (@sec-systems): one array holds all the variables.
+
+### Downhill in 2D: the gradient {#sec-gradient}
+
+In 1D, the derivative $f'(x_k)$ says which way is downhill: left or right. In 2D there are more directions, so we need to know how $f$ changes in both the $x$ and the $y$ directions. These are the **partial derivatives**:
+
+- $\dfrac{\partial f}{\partial x}$: how $f$ changes as $x$ changes (with $y$ fixed), and
+- $\dfrac{\partial f}{\partial y}$: how $f$ changes as $y$ changes (with $x$ fixed).
+
+The **gradient**, $\nabla f(x, y)$, packages both partial derivatives into one array:
+$$
+\nabla f(x, y) = \begin{bmatrix} \dfrac{\partial f}{\partial x} \\[2ex] \dfrac{\partial f}{\partial y} \end{bmatrix} = \begin{bmatrix} 2(x - 2) + 5\cos(x)\sin(y) \\ 2(y + 1) + 5\sin(x)\cos(y) \end{bmatrix}.
+$$
+
+::: {.callout-note appearance="simple"}
+You will never be asked to compute a partial derivative or a gradient by hand in this class. The gradient is always given to you as a MATLAB function.
+:::
+
+The gradient points in the direction of steepest **uphill**, so $-\nabla f$ points in the direction of steepest **downhill**. That's the direction gradient descent steps in.
+
+### The update rule {#sec-gd-2d-update}
+
+The 1D and 2D update rules look the same, with the derivative replaced by the gradient:
+
+| 1D | 2D |
+|:---|:---|
+| $x_{k+1} = x_k - h\, f'(x_k)$ | $p_{k+1} = p_k - h\, \nabla f(p_k)$ |
+
+: Gradient descent in 1D and 2D. {#tbl-gd-1d-2d}
+
+::: {.panel-tabset}
+## 1. The function
+
+![The surface $z = f(x, y)$, with its contour plot underneath.](../figures/gd2d_surface.png){fig-alt="A 3D surface plot of f(x, y) for x from -2 to 6.5 and y from -4 to 4.5, colored from dark purple (low) to yellow (high), with a bowl-shaped low region near x = 2, y = -1. Contour lines in the same colors are drawn underneath in the x-y plane."}
+
+## 2. The initial guess
+
+![The initial guess $p_0 = (6, 4)$ on the contour plot (orange), and the point above it on the surface.](../figures/gd2d_initial_guess.png){fig-alt="The same surface and contour plot. An orange point marks (6, 4) on the contour plot, near the yellow high corner, and a dotted line goes straight up from it to the surface."}
+
+## 3. The direction downhill
+
+![The arrow shows $-\nabla f(p_0)$, the direction of steepest downhill from $p_0$.](../figures/gd2d_gradient.png){fig-alt="The same plot with a black arrow starting at the orange point (6, 4) on the contour plot and pointing toward smaller x and y, across the contour lines toward the low region."}
+
+## 4. Several steps
+
+![Several steps of gradient descent (green), moving downhill toward the minimizer. The steps get shorter as the gradient gets smaller.](../figures/gd2d_iterations.png){fig-alt="The same plot with a dashed path of green points on the contour plot, starting at the orange point (6, 4) and moving toward the innermost contour near (2, -1). The first steps are long and the later ones bunch up close together. Dotted lines connect each point to the surface above it."}
+:::
+
+### Stopping: the norm of the gradient {#sec-gd-2d-stopping}
+
+In 1D, we stop when $f'(x_k)$ is close to zero. In 2D, we stop when the gradient
+$\nabla f(p_k)$ is close to zero. The gradient is an array, so "close to zero"
+means its **length** (or magnitude) is small. The length of an array is its
+**norm**, $\lVert \nabla f(p_k) \rVert$, computed with the Pythagorean theorem.
+This is computed using
+[`norm`](https://www.mathworks.com/help/matlab/ref/norm.html) in MATLAB. 
+
+```matlab
+gradient = [3, 4];
+norm(gradient)     % sqrt(3^2 + 4^2)
+```
+
+``` {.output}
+ans =
+
+     5
+```
+
+::: {.callout-warning}
+## Common mistake: `abs` instead of `norm`
+
+`abs(grad(p)) < tol` compares each entry of the gradient separately and gives an array of `true`/`false` values, not one answer. Use `norm(grad(p)) < tol`.
+:::
+
+### The algorithm {#sec-gd-2d-pseudocode}
+
+```{.text code-line-numbers="false"}
+Algorithm: Find a local minimizer of f using gradient descent, in any number of dimensions.
+
+Inputs:  The gradient of f, an initial guess p0 (an array), a step size h,
+         a tolerance tol, and a maximum number of steps.
+Outputs: An approximate minimizer of f (an array).
+
+Steps:
+1. Start at the initial guess, p0.
+2. Repeat, up to the maximum number of steps:
+    a) Take one step downhill, replacing p with the new approximation: p = p - h * gradient(p).
+    b) Stop IF the gradient is close to zero, norm(gradient(p)) < tol.
+    c) Otherwise, repeat.
+3. Display the approximate minimizer. The minimum is f(minimizer).
+```
+
+The algorithm is the same in 3, 4, or a million dimensions: $p$ and the gradient just have more entries.
+
+### Gradient descent for the best-fit line {#sec-gd-mse}
+
+To find the line of best fit, minimize the MSE loss $E(m, b)$ (@sec-loss-line). The minimizer is $p = [m, b]$. The only thing that changes from minimizing $f(x, y)$ is the gradient: for the MSE loss, the gradient is the function `MSE_grad(p, x_data, y_data)`, given in the lesson file. Starting from $p_0 = [0, 600000]$ with $h = 0.05$, gradient descent finds the same line as `polyfit` (@sec-polyfit).
+
+To watch the algorithm make progress, plot the loss at each step. The loss drops by several orders of magnitude (from about $6.6 \times 10^{10}$ to about $1.6 \times 10^{8}$), so use [`semilogy`](https://www.mathworks.com/help/matlab/ref/semilogy.html), which works like `plot` but with a logarithmic $y$ axis (like `loglog`, @sec-loglog, for only one axis). The [loss explorer](../files/loss_explorer_linear.html) shows the same plot.
+
+::::: {.exercise}
+### Exercise: 2D gradient descent {#sec-ex-gd-2d}
+
+**Lesson files:** [Lesson_23_2D_grad_descent.m (starter)](../files/Lesson_23_2D_grad_descent.m) · [Lesson_23_2D_grad_descent.m (completed)](../files/Lesson_23_2D_grad_descent_Completed.m) · [Loss explorer: linear model](../files/loss_explorer_linear.html)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize and define the "objective function" in an optimization problem.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Recognize the steps of the gradient descent algorithm.
+- Implement the gradient descent algorithm.
+- Create surface and contour plots of 2-dimensional functions using `meshgrid`, `contour`, and `surf`.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+As with plotting functions of two variables, we begin by minimizing a simple function with gradient descent, then move on to the MSE loss.
+
+**Part 1: Minimize $f(x, y)$.** Find the minimizer of
+$$
+f(x, y) = (x - 2)^2 + (y + 1)^2 + 5\sin(x)\sin(y) + 100.
+$$
+
+- Start with the plotting code from the last exercise (@sec-ex-2d-plots).
+- Implement gradient descent with initial guess $p_0 = [3, 4]$, $h = 0.01$, and a tolerance of $10^{-6}$. The gradient is given in the `grad` function. The code looks very similar to the 1D code!
+- Once the code works, plot each step $p_k$ on the contour plot. Explore changing $h$.
+
+**Part 2: Minimize the MSE loss for a line of best fit.** Find the minimizer of
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \bigl((m x_k + b) - y_k\bigr)^2,
+$$
+with $(x_k, y_k)$ the salary data for President Cauce. The data is loaded for you. You won't plot the data or the loss function.
+
+- Implement gradient descent using the `MSE_grad` function at the bottom of the starter script. Use initial guess $[0, 600000]$, step size $h = 0.05$, and a tolerance of $10^{-6}$.
+- First, get the algorithm to output a minimizer, and check that it agrees with `polyfit`.
+- Once the algorithm works, plot the MSE loss as a function of the iteration number. Use `semilogy` to make the $y$ axis logarithmic. Your plot should look like the one in the linear loss explorer.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- The code is the 1D code with `x` replaced by the array `p`, `fp(x)` by `grad(p)`, and `abs` by `norm` in the stopping condition.
+- Part 1: from $p_0 = [3, 4]$ with $h = 0.01$, gradient descent stops after 354 steps at $p \approx [1.6948, -1.4063]$, with minimum $f \approx 95.36$. With $h = 0.1$ it takes only 27 steps. With $h = 0.3$ it doesn't converge in 1000 steps.
+- Part 2: gradient descent stops after 842 steps at $[m, b] \approx [39075.71, 726878.57]$, the same as `polyfit`. 
+- On the `semilogy` plot, the loss drops quickly at first, then levels off at the minimum loss.
+
+**Common mistakes**
+
+- Using `abs(grad(p)) < tol` instead of `norm(grad(p)) < tol`.
+- Plotting each step without `hold on`, so only the last point shows. Plot a step with `plot(p(1), p(2), 'ro')`.
+- Using `year` instead of `X = year - 2018` in Part 2.
+- Starting Part 1's second run from the final `p` of the first run instead of resetting `p = p0`.
+:::
+::::
+:::::

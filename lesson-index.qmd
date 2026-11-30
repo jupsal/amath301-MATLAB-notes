@@ -50,6 +50,8 @@ Find what we covered in each class meeting ({{< var quarter >}}). Each row links
 | [Exam 2 (Mon Nov 23): Lessons 11–18]{.exam} | | | | |
 | 21 | Nov 20 & 24 |Regression by minimizing a loss function| [Regression by minimizing a loss function](data-science/minimizing-loss.qmd) | [Lesson_21_best_fit_loss.m](files/Lesson_21_best_fit_loss.m) ([completed](files/Lesson_21_best_fit_loss_Completed.m)), [Lesson_21_gaussian_fit.m](files/Lesson_21_gaussian_fit.m) ([completed](files/Lesson_21_gaussian_fit_Completed.m)) |
 | Topics covered for Coding Homework 9, Practice Quiz 9 | | | | |
-| 22 | Nov 24 & 25 | Optimization and 1D gradient descent | | |
+| 22 | Nov 25 | Optimization and 1D gradient descent | [Optimization and gradient descent](data-science/regression.qmd)| [Lesson_22_1D_grad_descent](files/Lesson_22_1D_grad_descent.m) ([completed](files/Lesson_22_1D_grad_descent_Completed.m))|
+| 22 & 23| Nov 30 | Visualizing 2D functions; 2D gradient descent | [Visualizing loss functions](data-science/visualizing-loss.html)| [Lesson_22_2D_plot.m](files/Lesson_22_2D_plot.m) ([completed](files/Lesson_22_2D_plot_Completed.m)), [Lesson_23_2D_grad_descent.m](files/Lesson_23_2D_grad_descent.m) ([Completed](files/Lesson_23_2D_grad_descent_Completed.m))|
+<!-- | 24| Dec 1 | More with gradient descent; Z-score scaling | [Data Preprocessing](data-science/preprocessing.qmd) | | -->
 
 : Class meetings, the topics covered, and links to the notes and files. {tbl-colwidths="[7,10,20,40,23]"}
