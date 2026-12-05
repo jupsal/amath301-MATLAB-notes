@@ -50,7 +50,7 @@ book:
         - data-science/minimizing-loss.qmd
         - data-science/visualizing-loss.qmd
         - data-science/optimization.qmd
-#        - data-science/preprocessing.qmd
+        - data-science/preprocessing.qmd
 
   # Reference pages, listed as appendices (Appendix A, B, ...).
   appendices:

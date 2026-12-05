@@ -132,7 +132,6 @@ ans =
 
 This says President Cauce earned \$1,999 in 2025. The model expects a year z-score (between about $-3$ and $3$), so 2025 is far outside its data, and the output is a salary z-score, not dollars.
 
-<!-- NEW: the PREP says this is explored in class -->
 To use the model, undo the scaling. Solving $z = (x - \mu)/\sigma$ for $x$ gives
 $$
 x = \sigma z + \mu.
@@ -188,6 +187,102 @@ Inputs are scaled with `mu_x` and `std_x`. Outputs are unscaled with `mu_y` and 
 :::
 ::::
 
+### Scaling and gradient descent {#sec-scaling-gd}
+
+To see how scaling changes the loss landscape, run gradient descent on the MSE
+loss for the best-fit line (@sec-gd-mse) twice, with the same step size $h =
+0.05$ and tolerance $10^{-6}$:
+
+| Data | Initial guess $[m, b]$ | Iterations | Minimizer $[m, b]$ |
+|:---|:---|:---|:---|
+| $X$ (years since 2018) and salary in dollars | $[0, 600000]$ | 842 | $[39075.71, 726878.57]$ |
+| Z-scores of both | $[0, -3]$ | 161 | $[0.99, 0]$ |
+
+: Gradient descent on the MSE loss, before and after z-score scaling. {#tbl-scaling-gd}
+
+On the scaled data, gradient descent converges about 5 times faster. On the contour plot of the loss, the unscaled path heads quickly into the long, narrow valley and then crawls along it. The scaled path heads almost straight for the minimizer. The scaled minimizer is in z-score units: to use it, undo the scaling (@sec-unscaling).
+
+To draw the path on the contour plot, save every iterate. Each iterate $p_k = [m_k, b_k]$ is one column of a $2 \times$ `max_iter` array:
+
+```matlab
+p_arr = zeros(2, max_iter);  % one column per iterate
+p_arr(:, 1) = p;             % the initial guess
+
+for k = 1:max_iter
+    if norm(MSE_grad(p, X, salary)) < tol
+        break                % converged
+    end
+    p = p - h*MSE_grad(p, X, salary);
+    p_arr(:, k+1) = p;       % the new iterate
+end
+
+p_arr = p_arr(:, 1:k);       % keep the k columns used
+plot(p_arr(1, :), p_arr(2, :), '-ro')   % m on x, b on y
+```
+
+`p_arr(:, k)` means "all rows, column $k$." The first row, `p_arr(1, :)`, holds
+every $m$, and the second row, `p_arr(2, :)`, holds every $b$.
+
+::::: {.exercise}
+### Exercise: The effect of scaling on gradient descent {#sec-ex-scaling-gd}
+
+**Lesson files:** [Lesson_24_2D_grad_descent_MSE_scaled.m (starter)](../files/Lesson_24_2D_grad_descent_MSE_scaled.m) · [Lesson_24_2D_grad_descent_MSE_scaled.m (completed)](../files/Lesson_24_2D_grad_descent_MSE_scaled_Completed.m) · [Loss explorer: linear model](../files/loss_explorer_linear.html)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize and define the "objective function" in an optimization problem.
+- Differentiate between minimum and minimizer in an optimization problem.
+- Recognize the steps of the gradient descent algorithm.
+- Implement the gradient descent algorithm.
+- Create surface and contour plots of 2-dimensional functions using `meshgrid`, `contour`, and `surf`.
+- Apply z-score scaling to input data and explain why it helps the optimizer find better parameters.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+[Previously](#sec-ex-gd-2d), we used gradient descent to find the minimizer of
+the MSE loss for a line of best fit,
+$$
+E(m, b) = \frac{1}{N}\sum_{k=1}^{N} \bigl((m x_k + b) - y_k\bigr)^2,
+$$
+with the data $(x_k, y_k)$ for President Cauce (@sec-ex-gd-2d). Now we see how z-score scaling changes this. Compare your results with [that exercise](#sec-ex-gd-2d).
+
+The data is loaded and plotted for you. The MSE loss is plotted, and the completed gradient descent code from the last lesson is set up for you. The main task is to apply z-score scaling,
+$$
+z = \frac{x - \mu}{\sigma},
+$$
+to the independent and dependent variables and see how that changes the results. The independent and dependent variables have different means and standard deviations, so keep track of each!
+
+- **Task 1:** Apply z-score scaling to each variable and rerun the code with the scaled variables.
+  - Change `X` (the independent variable) to its z-scores.
+  - Change `salary` (the dependent variable) to its z-scores.
+- **Task 2:** The scaled data has new units, so the figures need to change too.
+  - Use $m \in [-3, 3]$ and $b \in [-4, 4]$ for the contour plot.
+  - Change the initial guess for gradient descent to `p = [0, -3]`.
+  - Rerun the code and note the difference. What do you find?
+- **Task 3:** Draw the model in the original units. Undo the z-score scaling of the model's output with $x = \sigma z + \mu$. You also need to change the $x$ coordinate for your plot!
+
+Check your work by comparing your plot and iteration count to the animation in the linear loss explorer.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- Unscaled, gradient descent takes 842 iterations. Scaled, starting from `[0, -3]`, it takes 161, about 5 times faster, and finds $m \approx 0.99$, $b = 0$ (up to round-off error).
+- The scaled loss is a round bowl, so every step heads toward the minimizer instead of veering along a narrow valley.
+- $m = 0.99$ and $b = 0$ are in z-score units. To plot the model in dollars, scale the plotting points with the mean and standard deviation of $X$, evaluate the model, then unscale the output with the mean and standard deviation of the salary.
+
+**Common mistakes**
+
+- Using the mean and standard deviation of `X` to scale or unscale `salary`, or the other way around.
+- Scaling `X` and `salary` but keeping the old contour plot limits or the old initial guess, $[0, 600000]$. That initial guess is far outside the scaled landscape. (Gradient descent still converges from it, in 264 iterations, but the path doesn't fit on the plot.)
+- Leaving the old axis labels: after scaling, the data is in z-scores, not years and dollars.
+:::
+::::
+:::::
+
+
 ## Overfitting {#sec-overfitting}
 
 ::: {.motivation}
@@ -235,6 +330,8 @@ The degree-6 model has the lowest error but is clearly not the best model. This 
 
 **Overfitting lowers the error but makes the model worse at predicting data it hasn't seen.**
 
+The opposite problem is **underfitting**: the model is too simple to capture the trend, such as a line fit to data that curves. An underfit model has a high error on all data, including the data it was trained on.
+
 :::: {.callout-tip collapse="true"}
 ## Practice: overfitting
 
@@ -257,10 +354,15 @@ The degree-6 model has the lowest error but is clearly not the best model. This 
 ## Training and testing data {#sec-train-test}
 
 ::: {.motivation}
-The error on the data can't detect overfitting: it always goes down as the model gets more complex. Instead, we test the model the way we'll use it, on data it hasn't seen.
+The error on the complete data set can't detect overfitting: it always goes down
+as the model gets more complex. Instead, we test the model the way we'll use it,
+on data it hasn't seen.
 :::
 
-From now on, finding the best parameters of a model by minimizing a loss function is called **training** the model.
+::: {.callout-note}
+From now on, finding the best parameters of a model by minimizing a loss
+function is called **training** the model.
+:::
 
 To check a model on unseen data, we pretend we don't know some of the data. We split the data into two sets:
 
@@ -304,7 +406,6 @@ With $N = 7$, `n_train = round(4.9) = 5`, so 5 points are used for training and 
 
 ![One possible split of the salary data, with the shuffled indices `[3, 7, 1, 5, 6, 2, 4]`: the first 5 are training data and the last 2 are testing data.](../figures/train_test_split.png){#fig-train-test fig-alt="Salary in thousands of dollars versus years from 2018. Five data points, at years 0, 2, 4, 5, and 6, are blue circles labeled training data (70 percent). Two, at years 1 and 3, are red squares labeled testing data (30 percent)."}
 
-<!-- NEW: example numbers for the split in the figure -->
 For the split in @fig-train-test, here are the training and testing errors of the best-fit polynomials, trained on the 5 training points:
 
 | Degree | Training MSE | Testing MSE |
@@ -358,4 +459,91 @@ The correct order:
 - **Testing on unscaled (raw) testing data.** The model expects scaled inputs.
 :::
 
-<!-- TODO: add the Lesson 24 and 25 exercises once the MATLAB files are posted. -->
+## Detecting overfitting with training and testing error {#sec-detect-overfitting}
+
+Here are all the preprocessing steps together, on a larger dataset: the **lift coefficient** of an airplane wing (how much lift it makes) at angles of attack from $-10°$ to $60°$. The data has 282 points. We split it into 60% training data and 40% testing data, z-score scale both with the training data's mean and standard deviation (@sec-preprocessing-order), and fit polynomials of degree 1 up to 46 to the scaled training data.
+
+Two details from the code:
+
+- **Errors are computed in the original units.** The model's predictions are z-scores, so they are unscaled with the dependent variable's mean and standard deviation before computing the MSE. That way the errors of all the models are in the same units and can be compared.
+- **Plotting a model** uses the same steps as any prediction: scale a fine grid of angles with the training mean and standard deviation, evaluate the model, and unscale the output.
+
+```matlab
+coeffs = polyfit(ind_train_z, dep_train_z, n);     % train on scaled z score data
+
+dep_test_pred_z = polyval(coeffs, ind_test_z);     % predict z-scores for dependent variable
+dep_test_pred = std_dep*dep_test_pred_z + mu_dep;  % unscale predictions to scale of raw data
+test_error = MSE(dep_test, dep_test_pred);         % testing error in original units
+```
+
+::: {.panel-tabset}
+## All angles
+
+![Polynomials of degree 1, 10, 30, 35, and 46 trained on the training data (60%). Degree 1 misses the peak and the dip. Degree 10 follows the shape but flattens the peak. Degrees 30 to 46 follow the data closely in the middle, but degrees 35 and 46 swing wildly near the ends of the data.](../figures/polynomial_overfitting.png){#fig-wing-lift-fits fig-alt="Lift coefficient versus angle of attack, from -10 to 60 degrees. Filled dark gray dots are the training data and open orange circles are the testing data. The data rises from about -0.7 at -10 degrees to a peak of about 1.25 near 12 degrees, drops to about 0.7 near 20 degrees, rises slowly to about 1.05 near 40 degrees, and stays near 1 up to 60 degrees. A purple degree-1 line rises steadily from 0.1 to 1.3 and misses the peak and the dip. A green degree-10 curve follows the general shape but only reaches about 1.07 at the peak. Light blue degree-30, magenta degree-35, and dark blue degree-46 curves follow the data closely between about -8 and 55 degrees. Near -10 degrees, the degree-35 curve shoots straight up off the top of the plot and the degree-46 curve oscillates. Near 60 degrees, the degree-46 curve swings far above and below the data."}
+
+## Zoomed in near 60°
+
+![The same fits for angles from 50° to 65°. Between the data points near 60°, the degree-46 polynomial swings far from the data, even though it matches the training points.](../figures/polynomial_overfitting_zoom.png){#fig-wing-lift-zoom fig-alt="The same plot zoomed in to angles from 50 to 65 degrees, where the data stays near 1. The purple degree-1 line is above the data, rising from about 1.15 to 1.33. The green, light blue, and magenta curves for degrees 10, 30, and 35 stay close to the data, with small wiggles near 60 degrees. The dark blue degree-46 curve stays close until about 56 degrees, then dips to about 0.7 near 57 degrees, rises to 1.1 near 58 degrees, plunges below 0 near 59 degrees, and shoots up off the top of the plot before coming back to about 0.9 at 60 degrees."}
+:::
+
+![Training and testing error for each degree. The training error keeps going down as the degree goes up. The testing error is lowest at degree 30, then rises sharply: at degree 46 it is about 10,000 times larger than at degree 30.](../figures/wing_lift_train_test_error.png){#fig-wing-lift-error fig-alt="MSE on a logarithmic axis from 0.001 to 100 versus polynomial degree, for degrees 1, 10, 30, 35, and 46. The blue training error falls from about 0.12 at degree 1 to about 0.005 at degree 10 and about 0.0015 at degree 30, then stays nearly flat through degree 46. The orange testing error is slightly above the training error through degree 30, where it is lowest at about 0.0025. It then jumps to about 0.13 at degree 35 and about 20 at degree 46."}
+
+| What you see | Diagnosis |
+|:---|:---|
+| High training error and high testing error | **Underfitting:** the model is too simple. Degree 1 can't capture the peak and dip. |
+| Low training error and low testing error | A good model. |
+| Low training error and much higher testing error | **Overfitting:** the model fits the training data, noise included, and doesn't generalize. We can see this in the zoomed in panel above: the model has enough freedom to go through every data point. |
+
+: Reading training and testing error. {#tbl-under-overfitting}
+
+The best model is the one with the lowest **testing** error. The training error can't be used to choose a model because it goes down every time the degree goes up.
+
+These plots come from one random split. With a different split (a different
+number in `rng`), the numbers change, and how far the testing error rises at
+high degrees can change a lot, but the pattern is the same.
+
+::: {.callout-note appearance="simple"}
+For high degrees, `polyfit` may warn that the polynomial is badly conditioned. That means the computation is sensitive to round-off error, another sign that a model this complex isn't a good idea.
+:::
+
+::::: {.exercise}
+### Exercise: Measuring overfitting using training and testing data {#sec-ex-overfitting}
+
+**Lesson files:** [Lesson_25_overfitting_train_test_split.m](../files/Lesson_25_overfitting_train_test_split.m) · [wing_lift_curve.csv](../files/wing_lift_curve.csv)
+
+**Learning outcomes.** This exercise should help you to:
+
+- Identify overfitting in a model by comparing its behavior on training data versus unseen data.
+- Recognize that overfitting reduces a model's predictive power for new or unseen data.
+- Split a dataset into training and testing sets and recognize why this is done.
+- Explain why a model that overfits to training data will perform poorly on testing data.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+We have learned two preprocessing tools for fitting data: z-score scaling, and splitting the data into training and testing data. We z-score scale to make fitting the data easier. We split into training and testing data to validate our models: the testing data is data the model doesn't see while it's being trained, so it tells us whether the model does a good job on new data. In doing this, we explore underfitting and overfitting.
+
+This exercise looks a bit different from usual. Instead of writing code, read through the completed code in the lesson file, part by part, and discuss it with your neighbors. Stop to ask questions about any part you don't understand. In particular:
+
+- How is the data split, and what does `rng` do? Try a different number in `rng`, or a different percentage than 60%.
+- Why are the testing data scaled with the mean and standard deviation of the **training** data?
+- Why are the predictions unscaled before computing the MSE?
+- How do the training and testing errors change with the degree? Which degree would you choose?
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- The training error decreases every time the degree increases. The testing error decreases, then increases again once the model starts overfitting.
+- Degree 1 underfits: both errors are high. The best model has the lowest testing error.
+- Everything that is applied to the training data (scaling with its mean and standard deviation) is applied the same way to the testing data and to any new input.
+
+**Common mistakes**
+
+- Choosing the model with the lowest training error. That is always the most complex model.
+- Scaling the testing data with its own mean and standard deviation.
+- Comparing an MSE computed in z-scores with one computed in the original units.
+:::
+::::
+:::::

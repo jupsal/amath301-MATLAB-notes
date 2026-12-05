@@ -34,6 +34,8 @@ prep:
   lesson22: "https://edstem.org/us/courses/100233/lessons/174532"    # Optimization, gradient descent, 2D plots
   lesson24: "https://edstem.org/us/courses/100233/lessons/188249"    # Preprocessing data, scaling
   lesson25: "https://edstem.org/us/courses/100233/lessons/174538"    # Train test split
+  lesson26: "https://edstem.org/us/courses/100233/lessons/174536"    # 1D NN
+  lesson27: ""    # multilayer NN
   functions: "#"
 
 # Homework and quiz checkpoints: what is covered "up through here".

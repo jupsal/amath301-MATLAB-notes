@@ -229,7 +229,7 @@
           <p>Black dots are the data. The blue line is <math><mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mo>=</mo><mi>m</mi><mi>x</mi><mo>+</mo><mi>b</mi></math> for the red dot. With <b>Show residuals</b> on, red segments show each point's residual, the vertical distance from the point to the line.</p>
         </details>
 
-        <details class="part"><summary><h3>Units menu (Default: thousands of dollars)</h3></summary>
+        <details class="part"><summary><h3>Units menu (Default: dollars)</h3></summary>
           <p>Dollars, thousands or millions rescale the salaries. Z-scores standardize both years and salaries: (value − mean) / standard deviation. Changing units does not change the line.</p>
         </details>
       </div>
@@ -278,7 +278,7 @@
 
     // Units when the page opens: 'dollars', 'thousands', 'millions' or 'zscore'.
     // (z-score: x and y are both standardized, z = (value − mean) / standard deviation.)
-    units: 'thousands',
+    units: 'dollars',
 
     // Ranges and starting point, ALL IN DOLLARS (they are converted to the chosen units).
     // Loss plot: range of m (horizontal) and b (vertical), also the slider ranges.
@@ -348,7 +348,7 @@
       data: '#1d1d1f',
       model: '#1f5fbf',
       residual: '#d62828',
-      marker: '#d62828',
+      marker: '#1f5fbf',
     },
   };
   // =====================================================================
