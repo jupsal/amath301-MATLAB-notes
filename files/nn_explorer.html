@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Network Explorer</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --panel: #ffffff;
+    --ink: #1d1d1f;
+    --muted: #6b6b70;
+    --line: #e2e2e0;
+    --border: #c9c9c6;
+    --grid: #efefed;
+    --axis: #9a9a9a;
+    --train: #5a5a5a;
+    --test: #5a5a5a;
+    --model: #1f5fbf;
+    --testline: #c0392b;
+    --accent: #d62828;
+    --const: #8a8a8a;
+    --btn: #ffffff;
+    --btn-hover: #f0f0ee;
+    --play: #1d1d1f;
+    --play-ink: #ffffff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17181a; --panel: #222326; --ink: #ececec; --muted: #a3a3a8; --line: #3a3b3f;
+      --border: #55565b; --grid: #2d2e31; --axis: #77787d; --train: #b9b9b9; --test: #b9b9b9;
+      --model: #6fa8ff; --testline: #ff7b6b; --accent: #ff6b6b; --const: #9a9a9a;
+      --btn: #2b2c30; --btn-hover: #36373b; --play: #ececec; --play-ink: #17181a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17181a; --panel: #222326; --ink: #ececec; --muted: #a3a3a8; --line: #3a3b3f;
+    --border: #55565b; --grid: #2d2e31; --axis: #77787d; --train: #b9b9b9; --test: #b9b9b9;
+    --model: #6fa8ff; --testline: #ff7b6b; --accent: #ff6b6b; --const: #9a9a9a;
+    --btn: #2b2c30; --btn-hover: #36373b; --play: #ececec; --play-ink: #17181a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--muted); margin: 0 0 16px; max-width: 860px; }
+  .sub math { color: var(--ink); }
+  .grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 14px 10px; min-width: 0;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .canvas-box { position: relative; width: 100%; aspect-ratio: 1 / 0.72; }
+  .canvas-box.short { aspect-ratio: 1 / 0.62; }
+  .canvas-box.tall { aspect-ratio: 1 / 0.7; }
+  @media (max-width: 600px) { .canvas-box.tall { aspect-ratio: 1 / 1.35; } }
+  #neuronCanvas.grab { cursor: grab; }
+  #neuronCanvas.grabbing { cursor: grabbing; }
+  #neuronCanvas { touch-action: pan-y; }
+  canvas { display: block; width: 100%; height: 100%; }
+  canvas.pick { cursor: crosshair; touch-action: pan-y; }
+  canvas.pick:focus-visible { outline: 2px solid var(--model); outline-offset: 2px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .status { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 8px; }
+  .status b { color: var(--ink); font-weight: 600; }
+  .status .warn { color: var(--accent); font-weight: 600; }
+  .status .ok { color: var(--ink); font-weight: 600; }
+  .controls {
+    margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center;
+  }
+  .controls h2 { font-size: 15px; margin: 0; font-weight: 600; flex-basis: 100%; }
+  .group { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .group + .group { border-left: 1px solid var(--line); padding-left: 18px; }
+  @media (max-width: 700px) { .group + .group { border-left: 0; padding-left: 0; } }
+  label.f { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+  input[type=number], select {
+    font: inherit; font-size: 14px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--btn); color: var(--ink); font-variant-numeric: tabular-nums;
+  }
+  label.f input[type=number] { width: 78px; }
+  button {
+    font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--btn); color: var(--ink); cursor: pointer;
+  }
+  button:hover { background: var(--btn-hover); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--model); outline-offset: 2px;
+  }
+  #play { min-width: 92px; background: var(--play); color: var(--play-ink); border-color: var(--play); }
+  .toggle { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; user-select: none; font-size: 14px; }
+  .toggle input { width: 16px; height: 16px; accent-color: var(--model); }
+  .show-row { margin-top: 16px; display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
+  .show-row .toggle { font-size: 15px; font-weight: 600; }
+  .panel { margin-top: 16px; padding: 12px 16px; }
+  .panel > summary { cursor: pointer; }
+  .panel > summary h2 { display: inline; font-size: 15px; }
+  .panel[open] > summary { margin-bottom: 8px; }
+  #splitCard .group { margin-top: 4px; }
+  .neuron-opts { display: flex; gap: 18px; flex-wrap: wrap; margin: 2px 0 8px; }
+  .table-wrap { overflow-x: auto; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  th:first-child, td:first-child { text-align: left; }
+  td input[type=number] { width: 92px; padding: 3px 5px; }
+  .swatch { display: inline-block; width: 26px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .help { margin-top: 16px; padding: 16px 18px; }
+  .help > summary { cursor: pointer; }
+  .help h2 { font-size: 17px; margin: 0; display: inline; }
+  .help[open] > summary { margin-bottom: 6px; }
+  .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+  @media (max-width: 860px) { .help-grid { grid-template-columns: 1fr; } }
+  .help h3 { font-size: 14px; margin: 0; font-weight: 650; display: inline; }
+  .help .part { border-top: 1px solid var(--line); padding: 8px 0; }
+  .help .part summary { cursor: pointer; }
+  .help .part[open] summary { margin-bottom: 4px; }
+  .help .part > p, .help .part > ul { margin-left: 16px; }
+  .help p, .help ul { font-size: 14px; margin: 0; }
+  .help ul { padding-left: 18px; }
+  .help li { margin: 2px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  math { font-size: 1.06em; }
+  math[display="block"] { margin: 8px 0; font-size: 1.15em; }
+  ul.acts { margin: 4px 0 8px; padding-left: 22px; }
+  ul.acts li { margin: 5px 0; }
+  ul.acts li math { font-size: 1.12em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Neural Network Explorer</h1>
+  <p class="sub" id="intro"></p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Data and the network</h2>
+      <p class="hint" id="dataHint"></p>
+      <div class="canvas-box"><canvas id="dataCanvas" role="img" aria-label="Data with the network's prediction"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Loss vs. step</h2>
+      <p class="hint">Mean squared error after each gradient descent step (log scale), in the original units. Click the plot to see the network at that step.</p>
+      <div class="canvas-box short"><canvas id="lossCanvas" class="pick" tabindex="0" role="img" aria-label="Training and testing loss versus gradient descent step. Use the left and right arrow keys to see the network at an earlier step."></canvas></div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="controls" aria-label="Network and training">
+    <h2>Network and training</h2>
+    <div class="group">
+      <label class="f">Neurons <input type="number" id="nNeurons" min="1" step="1"></label>
+      <label class="f">Seed <input type="number" id="seed" step="1"></label>
+      <button id="newSeed" title="Pick a new random seed and start over">New seed</button>
+      <label class="f">Activation <select id="act"></select></label>
+    </div>
+    <div class="group">
+      <label class="f">Step size <math><mi>h</mi></math> <input type="number" id="h" step="any" min="0" aria-label="step size h"></label>
+      <label class="f">Max steps <input type="number" id="maxSteps" min="1" step="1000" title="Stop after this many steps"></label>
+      <label class="f">Tolerance <input type="number" id="tol" min="0" step="any" title="Stop when the norm of the gradient is below this"></label>
+      <label class="f">Speed
+        <select id="speed">
+          <option value="10">slow</option><option value="100">normal</option>
+          <option value="1000">fast</option><option value="10000">very fast</option>
+        </select></label>
+      <button id="play">▶ Play</button>
+      <button id="step">Step</button>
+      <button id="restart" title="Start over from this seed's random initial guess">Reset</button>
+    </div>
+  </div>
+
+  <details class="card panel" id="splitCard">
+    <summary><h2>Training and testing data</h2></summary>
+    <p class="hint">The data is shuffled with the split seed, then the first part is used for training and the rest for testing. Both are z-scored with the training data's mean and standard deviation.</p>
+    <div class="group">
+      <label class="f">Training % <input type="number" id="trainPct" min="10" max="95" step="5"></label>
+      <label class="f">Split seed <input type="number" id="splitSeed" step="1"></label>
+      <button id="newSplitSeed" title="Pick a new random split seed">New split seed</button>
+    </div>
+    <p class="note" id="splitNote"></p>
+  </details>
+
+  <details class="card panel" id="neuronCard">
+    <summary><h2>The neurons: what the network is made of</h2></summary>
+    <p class="hint" id="neuronHint"></p>
+    <div class="neuron-opts">
+      <label class="toggle"><input type="checkbox" id="showSwitch" checked> Mark where each neuron switches</label>
+    </div>
+    <div class="canvas-box tall"><canvas id="neuronCanvas" role="img" aria-label="Two plots: the network with the data on top, and each neuron's contribution below"></canvas></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Neuron</th>
+          <th><math><msub><mi>c</mi><mi>k</mi></msub></math></th>
+          <th><math><msub><mi>m</mi><mi>k</mi></msub></math></th>
+          <th><math><msub><mi>b</mi><mi>k</mi></msub></math></th>
+          <th id="switchHead">switches at</th>
+          <th id="heightHead">step height</th>
+        </tr></thead>
+        <tbody id="paramBody"></tbody>
+      </table>
+    </div>
+    <p class="note" id="tableNote"></p>
+  </details>
+
+  <details class="card help">
+    <summary><h2>Help: what each part does</h2></summary>
+    <div class="help-grid">
+      <div>
+        <details class="part"><summary><h3>The model</h3></summary>
+          <p>A network of <math><mi>n</mi></math> neurons:</p>
+          <math display="block"><mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mo>=</mo><mi>A</mi><mo>+</mo><munderover><mo movablelimits="false">∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msub><mi>c</mi><mi>k</mi></msub><mspace width="0.1em"/><mi>σ</mi><mo stretchy="false">(</mo><msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo stretchy="false">)</mo></math>
+          <p>It has <math><mn>3</mn><mi>n</mi><mo>+</mo><mn>1</mn></math> parameters. Choose the activation function <math><mi>σ</mi></math> with <b>Activation</b>:</p>
+          <ul class="acts">
+            <li>Sigmoid (as in class): <math displaystyle="true"><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>z</mi></mrow></msup></mrow></mfrac></math></li>
+            <li>ReLU: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false">)</mo></math></li>
+            <li>Gaussian: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mi>e</mi><mrow><mo>−</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msup></math></li>
+            <li>Sine: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mi>sin(</mi><mo>⁡</mo><mi>z)</mi></math></li>
+          </ul>
+          <p>Changing the activation function starts the network over. As in class, <math><mi>x</mi></math> and <math><mi>y</mi></math> are z-scores, using the mean and standard deviation of the training data, and the plots convert back to the original units.</p>
+        </details>
+        <details class="part"><summary><h3>Data and the network</h3></summary>
+          <p>Filled dots are the training data; open circles are the testing data. The network doesn't see the testing data while it trains. The curve is the network's prediction, in the original units.</p>
+        </details>
+        <details class="part"><summary><h3>Loss vs. step</h3></summary>
+          <p>The training and testing MSE after each step, on a log scale, in the original units (lift coefficient squared). Gradient descent only lowers the training error. Below the plot: the current step, both errors, and the size of the gradient.</p>
+          <p style="margin-top:6px">Click or drag along the plot to see the network at that step (or use the arrow keys; Shift moves faster). The later steps stay faded until you press <b>Play</b> or <b>Step</b>, which drops them and restarts gradient descent from the step you chose, with the current step size and limits. Click the end of the curve to go back to the last step.</p>
+        </details>
+        <details class="part"><summary><h3>Network and training</h3></summary>
+          <ul>
+            <li><b>Neurons</b> and <b>Seed</b>: changing either makes a new random initial guess, <code>randn</code> with that seed. Type a seed, or press <b>New seed</b> for a random one. (The seeds here don't match MATLAB's <code>rng</code>.)</li>
+            <li><b>Reset</b> (next to Step): start over from the seed's initial guess.</li>
+            <li><b>Play/Pause</b> runs gradient descent with step size <math><mi>h</mi></math>; <b>Step</b> takes one step; <b>Speed</b> sets steps per second.</li>
+            <li>It stops when the norm of the gradient is below <b>Tolerance</b> (converged), after <b>Max steps</b> steps, or if the parameters blow up. Changing Max steps or Tolerance doesn't start over: raise Max steps or lower Tolerance and press Play to keep going from where it stopped.</li>
+          </ul>
+        </details>
+      </div>
+      <div>
+        <details class="part"><summary><h3>The neurons</h3></summary>
+          <p>Two plots with the same angle axis. 
+            <ul>
+            <li>Top: the data and the whole network. </li>
+            <li>Bottom: each neuron's contribution, <math><msub><mi>c</mi><mi>k</mi></msub><mi>σ</mi><mo stretchy="false">(</mo><msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo stretchy="false">)</mo></math>, converted to lift units, and the constant <math><mi>A</mi></math> (dashed gray, with the mean lift added back). The constant plus all the neurons is exactly the network on top.</p> </li>
+            </ul>
+          <p style="margin-top:6px">Each neuron has three parameters, and each can be dragged. The <b>numbered circle</b> sits where <math><msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo>=</mo><mn>0</mn></math> 
+            <ul>
+            <li>For the sigmoid, this is halfway through the step</li>
+            <li>For ReLU, this is the kink (where it starts going up)</li>
+            <li>For the Gaussian, this is the top of the bump</li>
+            <li>For sine, this is a a zero crossing</li>
+            </ul>
+            The dotted line carries that angle up to the network. Drag it left or right to move the neuron (<math><msub><mi>b</mi><mi>k</mi></msub></math>). The <b>diamond</b> sets how steep or narrow the neuron is (<math><msub><mi>m</mi><mi>k</mi></msub></math>): drag it toward the circle or away from it; dragging it past the circle flips the neuron. Up and down changes the height (<math><msub><mi>c</mi><mi>k</mi></msub></math>): on the circle for the sigmoid and Gaussian, on the diamond for ReLU and sine (their circle is at height 0). Dragging stops gradient descent and starts a new loss history. You can also change the numbers directly in the table.</p>
+        </details>
+        <details class="part"><summary><h3>Parameter table</h3></summary>
+          <p>The parameters in z-score units, as the code stores them. <b>Switches at</b> is the angle where the neuron is halfway on; <b>change across the step</b> is how much the neuron raises (+) or lowers (−) the lift as the angle increases through its step: <math><msub><mi>c</mi><mi>k</mi></msub></math> in lift units, with the sign flipped if the neuron turns off. Type in a box to change a parameter by hand; this stops gradient descent and starts a new loss history from there.</p>
+        </details>
+        <details class="part"><summary><h3>Training and testing data</h3></summary>
+          <p>Change the percentage of the data used for training and the seed used to shuffle it, or press <b>New split seed</b>. Changing the split starts the network over, because the z-scores use the training data's mean and standard deviation. The split seed doesn't match MATLAB's <code>rng</code>.</p>
+        </details>
+        <details class="part"><summary><h3>Things to try</h3></summary>
+          <ul>
+            <li>Train 1 neuron, then 2, then 3. Which feature of the data does each new neuron capture?</li>
+            <li>Train 5 neurons and click along the loss plot. At which step does the network first find the stall? What does it look like just before the loss drops quickly?</li>
+            <li>Train 5 neurons with each activation function. Which fits best? How do the neurons look for each one?</li>
+            <li>With the sine activation, look at the network outside the data's range of angles: what does it do?</li>
+            <li>Train 5 neurons, watching the neurons. Do neurons move to the stall?</li>
+            <li>Train the same network with a few different seeds. Do you get the same neurons? The same fit?</li>
+            <li>Train 12 neurons. Watch the testing error near the end. Then use only 20% of the data for training and train again.</li>
+            <li>Try <math><mi>h</mi></math> = 1 and <math><mi>h</mi></math> = 3.</li>
+            <li>Train 5 neurons until it converges. Then set Tolerance to 0.0001 and press Play again. How much do the training and testing errors change for all the extra steps?</li>
+            <li>After training, drag one neuron's circle left or right. Which part of the network moves? Then press Play: does the network put it back?</li>
+            <li>After training, set one neuron's <math><msub><mi>c</mi><mi>k</mi></msub></math> to 0. What part of the curve disappears?</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </details>
+  <p class="sr-only" id="srSummary" aria-live="polite"></p>
+</div>
+
+<script>
+(() => {
+  // =====================================================================
+  //  SETTINGS: edit this block to change the applet. Save, then reload
+  //  the page in your browser to see the change.
+  // =====================================================================
+  const CONFIG = {
+    // Data as CSV text: a header row, then one row per data point.
+    // Paste a different CSV here to use other data.
+    dataCSV: `angle_deg,lift_coefficient
+-10.0,-0.7340
+-10.0,-0.7033
+-9.5,-0.7671
+-9.5,-0.6628
+-9.0,-0.7285
+-9.0,-0.6500
+-8.5,-0.6486
+-8.5,-0.6302
+-8.0,-0.5630
+-8.0,-0.5946
+-7.5,-0.5832
+-7.5,-0.4603
+-7.0,-0.4442
+-7.0,-0.4497
+-6.5,-0.4366
+-6.5,-0.3881
+-6.0,-0.3727
+-6.0,-0.3723
+-5.5,-0.3536
+-5.5,-0.3708
+-5.0,-0.2889
+-5.0,-0.2639
+-4.5,-0.2400
+-4.5,-0.2211
+-4.0,-0.3207
+-4.0,-0.1805
+-3.5,-0.1003
+-3.5,-0.1801
+-3.0,-0.0826
+-3.0,-0.1207
+-2.5,-0.0625
+-2.5,-0.0894
+-2.0,0.0765
+-2.0,0.0201
+-1.5,0.0711
+-1.5,0.0455
+-1.0,0.1427
+-1.0,0.0746
+-0.5,0.1228
+-0.5,0.1720
+0.0,0.2280
+0.0,0.1754
+0.5,0.2492
+0.5,0.3327
+1.0,0.2745
+1.0,0.2894
+1.5,0.3603
+1.5,0.3895
+2.0,0.3872
+2.0,0.3469
+2.5,0.3549
+2.5,0.4161
+3.0,0.4816
+3.0,0.5200
+3.5,0.5355
+3.5,0.4801
+4.0,0.6259
+4.0,0.5485
+4.5,0.6712
+4.5,0.6475
+5.0,0.6178
+5.0,0.6455
+5.5,0.7387
+5.5,0.7445
+6.0,0.6763
+6.0,0.7885
+6.5,0.7909
+6.5,0.8029
+7.0,0.8934
+7.0,0.8090
+7.5,0.9105
+7.5,0.9404
+8.0,0.8830
+8.0,0.9771
+8.5,1.0380
+8.5,0.9650
+9.0,1.0367
+9.0,1.0361
+9.5,1.0759
+9.5,1.0758
+10.0,1.1405
+10.0,1.0828
+10.5,1.1964
+10.5,1.0918
+11.0,1.1824
+11.0,1.0935
+11.5,1.2363
+11.5,1.2716
+12.0,1.2007
+12.0,1.2378
+12.5,1.2352
+12.5,1.2161
+13.0,1.2357
+13.0,1.2341
+13.5,1.2234
+13.5,1.2229
+14.0,1.1874
+14.0,1.2811
+14.5,1.0986
+14.5,1.1039
+15.0,1.1191
+15.0,1.0894
+15.5,1.0321
+15.5,0.9881
+16.0,0.9064
+16.0,0.9108
+16.5,0.8520
+16.5,0.8873
+17.0,0.8651
+17.0,0.8859
+17.5,0.7994
+17.5,0.7885
+18.0,0.8196
+18.0,0.7503
+18.5,0.8029
+18.5,0.7428
+19.0,0.7311
+19.0,0.7009
+19.5,0.6725
+19.5,0.6351
+20.0,0.7417
+20.0,0.7073
+20.5,0.7438
+20.5,0.6497
+21.0,0.7531
+21.0,0.7236
+21.5,0.6984
+21.5,0.7219
+22.0,0.7307
+22.0,0.7687
+22.5,0.7972
+22.5,0.7216
+23.0,0.8017
+23.0,0.8247
+23.5,0.8382
+23.5,0.7592
+24.0,0.7098
+24.0,0.7511
+24.5,0.7527
+24.5,0.7672
+25.0,0.7958
+25.0,0.8076
+25.5,0.7352
+25.5,0.9030
+26.0,0.8071
+26.0,0.8763
+26.5,0.8363
+26.5,0.8345
+27.0,0.8214
+27.0,0.9155
+27.5,0.8294
+27.5,0.8837
+28.0,0.8704
+28.0,0.8209
+28.5,0.9141
+28.5,0.8128
+29.0,0.9100
+29.0,0.8584
+29.5,0.8734
+29.5,0.9129
+30.0,0.9356
+30.0,0.9200
+30.5,0.8893
+30.5,0.9019
+31.0,0.9189
+31.0,0.8754
+31.5,0.9079
+31.5,0.9257
+32.0,0.9577
+32.0,0.8967
+32.5,0.9586
+32.5,1.0295
+33.0,0.8854
+33.0,0.9250
+33.5,0.9236
+33.5,0.9343
+34.0,0.9399
+34.0,1.0515
+34.5,0.9294
+34.5,0.9576
+35.0,1.0178
+35.0,0.9919
+35.5,1.0251
+35.5,0.9907
+36.0,0.9950
+36.0,1.0551
+36.5,1.0759
+36.5,1.0653
+37.0,1.0154
+37.0,1.0515
+37.5,1.0001
+37.5,0.9710
+38.0,1.0885
+38.0,0.9422
+38.5,1.0361
+38.5,1.1158
+39.0,1.0700
+39.0,0.9825
+39.5,1.0228
+39.5,0.9808
+40.0,0.9917
+40.0,1.0815
+40.5,1.0296
+40.5,1.0500
+41.0,1.0341
+41.0,1.0266
+41.5,0.9937
+41.5,1.0232
+42.0,1.0872
+42.0,1.0674
+42.5,0.9242
+42.5,1.0723
+43.0,1.0497
+43.0,1.0151
+43.5,1.0626
+43.5,1.0751
+44.0,1.0427
+44.0,0.9966
+44.5,1.0630
+44.5,0.9514
+45.0,1.1075
+45.0,1.0342
+45.5,1.0454
+45.5,1.1107
+46.0,1.0163
+46.0,1.0364
+46.5,1.0388
+46.5,1.0400
+47.0,1.1313
+47.0,0.9707
+47.5,1.1093
+47.5,1.0782
+48.0,0.9781
+48.0,1.0165
+48.5,1.0657
+48.5,0.9865
+49.0,1.0235
+49.0,1.0149
+49.5,1.1303
+49.5,0.9483
+50.0,1.0874
+50.0,1.0164
+50.5,0.9537
+50.5,0.9961
+51.0,1.0788
+51.0,1.0272
+51.5,0.9742
+51.5,0.9302
+52.0,1.0023
+52.0,1.0351
+52.5,0.9615
+52.5,0.9503
+53.0,1.0087
+53.0,0.9678
+53.5,1.0068
+53.5,0.9887
+54.0,0.9568
+54.0,0.9867
+54.5,0.9763
+54.5,1.0121
+55.0,0.9495
+55.0,0.9337
+55.5,1.0608
+55.5,0.9833
+56.0,1.0196
+56.0,0.9755
+56.5,0.9332
+56.5,0.9710
+57.0,0.9307
+57.0,0.9746
+57.5,0.9556
+57.5,0.9534
+58.0,0.8946
+58.0,0.9709
+58.5,0.9751
+58.5,0.9504
+59.0,0.8865
+59.0,0.9174
+59.5,0.9355
+59.5,0.8661
+60.0,0.8990
+60.0,0.8959`,
+    xColumn: 'angle_deg',          // column used as the input x
+    yColumn: 'lift_coefficient',   // column used as the output y
+
+    // Axis labels and plot ranges (original units)
+    xLabel: 'Angle of attack (degrees)',
+    yLabel: 'Lift coefficient',
+    xUnit: '°',                    // shown after the "switches at" angles
+    xRange: [-12, 62],
+    yRange: [-1, 1.7],
+
+    // Training/testing split
+    trainFraction: 0.7,            // fraction of the data used for training
+    splitSeed: 23,                 // seed for the random split when the page opens
+
+    // Network and training when the page opens
+    neurons: 5,
+    activation: 'sigmoid',         // 'sigmoid', 'relu', 'gaussian' or 'sine'
+    maxNeurons: 12,
+    seed: 1,                       // seed for the random initial guess (randn)
+    h: 0.3,                        // gradient descent step size
+    speed: 1000,                   // steps per second: 10, 100, 1000 or 10000
+    maxSteps: 20000,               // starting value of Max steps (students can change it)
+    tol: 1e-3,                     // starting value of Tolerance: stop when norm(gradient) < tol
+
+
+    // What is shown when the page opens (true or false)
+    showNeuronsAtStart: false,     // open the neurons panel when the page opens
+    showSplitAtStart: false,       // open the training/testing panel when the page opens
+    showSwitchAtStart: true,
+
+    // Neuron colors and dash patterns (light, dark). They repeat after the last one.
+    neuronColors:     ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#B35900', '#56B4E9', '#7E3FB0', '#8C564B', '#1E7B1E', '#B0347F', '#444444', '#C00000'],
+    neuronColorsDark: ['#5AB0F0', '#FF8C4A', '#3CCFA0', '#E59BC8', '#F0B040', '#8FD3FF', '#B78CE8', '#C9937F', '#7ED67E', '#F07AB8', '#CFCFCF', '#FF7070'],
+    neuronDashes: [[], [7, 4], [2, 3], [9, 3, 2, 3]],
+  };
+  // =====================================================================
+
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches
+    ? document.documentElement.dataset.theme !== 'light' : document.documentElement.dataset.theme === 'dark';
+  const neuronColor = k => (isDark() ? CONFIG.neuronColorsDark : CONFIG.neuronColors)[k % CONFIG.neuronColors.length];
+  const neuronDash = k => CONFIG.neuronDashes[k % CONFIG.neuronDashes.length];
+
+  // ---------- Formatting ----------
+  const fmtSig = (v, s = 4) => {
+    if (!isFinite(v)) return '—';
+    if (v === 0) return '0';
+    const a = Math.abs(v);
+    if (a >= 1e-3 && a < 1e5) return (+v.toPrecision(s)).toLocaleString('en-US', { maximumSignificantDigits: s });
+    const [m, e] = v.toExponential(s - 1).split('e');
+    return `${m} × 10${String(+e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])}`;
+  };
+  const fmtFix = (v, d) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('-', '−');
+
+  // ---------- Random numbers with a seed (so results are reproducible) ----------
+  function makeRng(seed) {                         // mulberry32
+    let a = (Math.floor(seed) >>> 0) ^ 0x9E3779B9;
+    return () => {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function randn(rand, n) {                        // standard normal numbers (Box–Muller)
+    const out = [];
+    while (out.length < n) {
+      const u = 1 - rand(), v = rand(), r = Math.sqrt(-2 * Math.log(u));
+      out.push(r * Math.cos(2 * Math.PI * v)); if (out.length < n) out.push(r * Math.sin(2 * Math.PI * v));
+    }
+    return out;
+  }
+
+  // ---------- Data: load, split, z-score ----------
+  const lines = CONFIG.dataCSV.trim().split(/\r?\n/);
+  const head = lines[0].split(',').map(s => s.trim());
+  const xi = head.indexOf(CONFIG.xColumn), yi = head.indexOf(CONFIG.yColumn);
+  const XD = [], YD = [];
+  for (const row of lines.slice(1)) {
+    const c = row.split(','); const x = +c[xi], y = +c[yi];
+    if (isFinite(x) && isFinite(y)) { XD.push(x); YD.push(y); }
+  }
+  const N = XD.length;
+  const mean = a => a.reduce((t, v) => t + v, 0) / a.length;
+  const std = a => { const m = mean(a); return Math.sqrt(a.reduce((t, v) => t + (v - m) ** 2, 0) / (a.length - 1)); };
+  // The split and the scaling. These change when the training % or the split seed changes.
+  let FRAC, nTrain, TRAIN, TEST, MU_X, SD_X, MU_Y, SD_Y, XZ_TR, YZ_TR, XZ_TE, Y_TE, Y_TR;
+  const toZ = x => (x - MU_X) / SD_X;
+  function makeSplit(frac, seed) {
+    const perm = [...Array(N).keys()], rs = makeRng(seed);           // shuffle the indices 1:N (randperm)
+    for (let i = N - 1; i > 0; i--) { const j = Math.floor(rs() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    FRAC = frac; nTrain = Math.min(N - 1, Math.max(2, Math.round(frac * N)));
+    TRAIN = perm.slice(0, nTrain); TEST = perm.slice(nTrain);
+    // scale with the mean and standard deviation of the TRAINING data (std with N − 1, like MATLAB)
+    MU_X = mean(TRAIN.map(i => XD[i])); SD_X = std(TRAIN.map(i => XD[i]));
+    MU_Y = mean(TRAIN.map(i => YD[i])); SD_Y = std(TRAIN.map(i => YD[i]));
+    XZ_TR = TRAIN.map(i => toZ(XD[i])); YZ_TR = TRAIN.map(i => (YD[i] - MU_Y) / SD_Y);
+    XZ_TE = TEST.map(i => toZ(XD[i])); Y_TE = TEST.map(i => YD[i]); Y_TR = TRAIN.map(i => YD[i]);
+  }
+  makeSplit(CONFIG.trainFraction, CONFIG.splitSeed);
+
+  // ---------- The network ----------
+  // params = [A, c_1, m_1, b_1, c_2, m_2, b_2, ..., c_n, m_n, b_n], in z-score units
+  // Activation functions σ(z) and their derivatives σ'(z).
+  // The circle sits at z = 0 (where m x + b = 0), at height c σ(0).
+  // The diamond sits at z = diamondZ: it is the handle for the steepness m.
+  const ACTS = {
+    sigmoid:  { menu: 'sigmoid',  f: z => 1 / (1 + Math.exp(-z)), df: z => { const s = 1 / (1 + Math.exp(-z)); return s * (1 - s); },
+                diamondZ: 2, ml: '<mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>z</mi></mrow></msup></mrow></mfrac>',
+                shape: 'a smooth step', size: 'change across the step, left to right' },
+    relu:     { menu: 'ReLU',     f: z => z > 0 ? z : 0, df: z => z > 0 ? 1 : 0,
+                diamondZ: 1, ml: '<mo>max</mo><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false">)</mo>',
+                shape: 'a ramp: flat, then a straight line', size: 'slope of the ramp, per degree' },
+    gaussian: { menu: 'Gaussian', f: z => Math.exp(-z * z), df: z => -2 * z * Math.exp(-z * z),
+                diamondZ: 1, ml: '<msup><mi>e</mi><mrow><mo>−</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msup>',
+                shape: 'a bump', size: 'height of the bump' },
+    sine:     { menu: 'sine',     f: Math.sin, df: Math.cos,
+                diamondZ: Math.PI / 2, ml: '<mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo>',
+                shape: 'a wave', size: 'amplitude of the wave' },
+  };
+  let ACT_KEY = ACTS[CONFIG.activation] ? CONFIG.activation : 'sigmoid', ACT = ACTS[ACT_KEY];
+  const sigma = z => ACT.f(z);
+  const nOf = p => (p.length - 1) / 3;
+  function model(z, p) {                         // ŷ = A + Σ c_k σ(m_k z + b_k)
+    let total = p[0];
+    for (let k = 0; k < nOf(p); k++) total += p[1 + 3 * k] * sigma(p[2 + 3 * k] * z + p[3 + 3 * k]);
+    return total;
+  }
+  const predict = (x, p) => SD_Y * model(toZ(x), p) + MU_Y;          // original units
+  const lossZ = p => { let s = 0; for (let i = 0; i < nTrain; i++) { const r = model(XZ_TR[i], p) - YZ_TR[i]; s += r * r; } return s / nTrain; };
+  function mseOrig(p, XZ, Y) {
+    let s = 0; for (let i = 0; i < XZ.length; i++) { const r = SD_Y * model(XZ[i], p) + MU_Y - Y[i]; s += r * r; }
+    return s / XZ.length;
+  }
+  const trainMSE = p => mseOrig(p, XZ_TR, Y_TR), testMSE = p => mseOrig(p, XZ_TE, Y_TE);
+  // Gradient of the MSE on the scaled training data (the same formulas as MSE_grad in the class code)
+  function grad(p) {
+    const n = nOf(p), g = new Array(p.length).fill(0);
+    for (let i = 0; i < nTrain; i++) {
+      const x = XZ_TR[i], r = model(x, p) - YZ_TR[i];
+      g[0] += r;
+      for (let k = 0; k < n; k++) {
+        const c = p[1 + 3 * k], zz = p[2 + 3 * k] * x + p[3 + 3 * k], s = ACT.f(zz), ds = ACT.df(zz);
+        g[1 + 3 * k] += r * s; g[2 + 3 * k] += r * c * ds * x; g[3 + 3 * k] += r * c * ds;
+      }
+    }
+    return g.map(v => 2 * v / nTrain);
+  }
+  const norm = v => Math.sqrt(v.reduce((t, a) => t + a * a, 0));
+
+  // ---------- State ----------
+  const S = {
+    p: [], hist: { train: [], test: [] }, phist: [], view: null, steps: 0, running: false, msg: '', msgKind: '',
+    timer: 0, last: 0, carry: 0, gnorm: NaN,
+  };
+  const nIn = $('nNeurons'), seedIn = $('seed'), hIn = $('h'), speedIn = $('speed');
+  nIn.max = CONFIG.maxNeurons; nIn.value = CONFIG.neurons; seedIn.value = CONFIG.seed; hIn.value = CONFIG.h;
+  const maxIn = $('maxSteps'), tolIn = $('tol');
+  maxIn.value = CONFIG.maxSteps; tolIn.value = CONFIG.tol;
+  function readLimits() {          // bad entries go back to the CONFIG values
+    let m = Math.round(+maxIn.value); if (!(m >= 1)) m = CONFIG.maxSteps; maxIn.value = m;
+    let t = +tolIn.value; if (!(t >= 0) || tolIn.value === '') t = CONFIG.tol; tolIn.value = t;
+    return { maxSteps: m, tol: t };
+  }
+  speedIn.value = String(CONFIG.speed); if (!speedIn.value) speedIn.value = '1000';
+  $('neuronCard').open = CONFIG.showNeuronsAtStart; $('splitCard').open = CONFIG.showSplitAtStart;
+  $('showSwitch').checked = CONFIG.showSwitchAtStart;
+
+  function startHistory() {
+    S.hist = { train: [trainMSE(S.p)], test: [testMSE(S.p)] }; S.steps = 0; S.gnorm = norm(grad(S.p));
+    S.phist = [Float64Array.from(S.p)]; S.view = null;
+  }
+  // ---------- Looking back at an earlier step ----------
+  // S.phist[k] holds the parameters after step k. Clicking the loss plot shows step k (S.view = k)
+  // without losing the later steps. Play or Step then drops the later steps and restarts from k.
+  function setView(k) {
+    const last = S.hist.train.length - 1;
+    k = Math.max(0, Math.min(last, Math.round(k)));
+    S.view = k === last ? null : k;
+    S.p = Array.from(S.phist[k]); S.steps = k; S.gnorm = norm(grad(S.p));
+    S.msg = S.view === null ? '' : `Showing step ${k.toLocaleString('en-US')} of ${last.toLocaleString('en-US')}. Press Play or Step to restart gradient descent from here, or click the end of the curve to go back.`;
+    S.msgKind = 'ok';
+    renderAll(false);
+  }
+  function dropLaterSteps() {
+    if (S.view === null) return;
+    const k = S.view;
+    S.hist.train.length = k + 1; S.hist.test.length = k + 1; S.phist.length = k + 1;
+    S.view = null;
+  }
+  function newStart() {
+    pause();
+    let n = Math.round(+nIn.value); if (!(n >= 1)) n = 1; n = Math.min(n, CONFIG.maxNeurons); nIn.value = n;
+    const seed = Math.round(+seedIn.value) || 0; seedIn.value = seed;
+    S.p = randn(makeRng(seed), 3 * n + 1);         // params_init = randn(1, 3n + 1)
+    S.msg = ''; startHistory(); buildTable(); renderAll();
+  }
+
+  // ---------- Gradient descent:  p ← p − h ∇E(p) ----------
+  function gdStep() {
+    const h = +hIn.value;
+    if (!(h > 0)) { S.msg = 'Set h to a positive number.'; S.msgKind = 'warn'; return false; }
+    const L = readLimits();
+    const g = grad(S.p); S.gnorm = norm(g);
+    if (S.gnorm < L.tol) { S.msg = `Converged: ‖gradient‖ < ${L.tol}. Lower the tolerance and press Play to keep going.`; S.msgKind = 'ok'; return false; }
+    if (S.steps >= L.maxSteps) { S.msg = `Stopped after ${L.maxSteps.toLocaleString('en-US')} steps (maximum). Raise Max steps and press Play to keep going.`; S.msgKind = 'ok'; return false; }
+    const q = S.p.map((v, i) => v - h * g[i]);
+    if (!q.every(isFinite) || q.some(v => Math.abs(v) > 1e6)) { S.msg = 'The parameters blew up. Try a smaller h, then Reset.'; S.msgKind = 'warn'; return false; }
+    S.p = q; S.steps++;
+    S.hist.train.push(trainMSE(q)); S.hist.test.push(testMSE(q)); S.phist.push(Float64Array.from(q));
+    return true;
+  }
+  function tick(now) {
+    if (!S.running) return;
+    const dt = Math.min(0.1, (now - S.last) / 1000); S.last = now;
+    S.carry += dt * +speedIn.value;
+    let go = true, t0 = performance.now();
+    while (S.carry >= 1 && go) { S.carry -= 1; go = gdStep(); if (performance.now() - t0 > 30) { S.carry = 0; break; } }
+    renderAll(false);
+    if (go) S.timer = requestAnimationFrame(tick); else pause();
+  }
+  function play() {
+    if (S.running) return pause();
+    dropLaterSteps();
+    S.msg = ''; S.running = true; S.carry = 1; S.last = performance.now();
+    $('play').textContent = '❚❚ Pause';
+    S.timer = requestAnimationFrame(tick);
+  }
+  function pause() {
+    if (!S.running) return;
+    S.running = false; cancelAnimationFrame(S.timer);
+    $('play').textContent = '▶ Play';
+    S.gnorm = norm(grad(S.p)); renderAll();
+  }
+
+  // ---------- Canvas helpers ----------
+  const PAD = { l: 62, r: 18, t: 12, b: 46 };
+  function setupCanvas(cv) {
+    const dpr = window.devicePixelRatio || 1, rect = cv.getBoundingClientRect();
+    cv.width = Math.round(rect.width * dpr); cv.height = Math.round(rect.height * dpr);
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+  function niceTicks(lo, hi, target) {
+    const raw = (hi - lo) / target, mag = 10 ** Math.floor(Math.log10(raw)), r = raw / mag;
+    const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+    const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+  const FONT = s => `${s}px -apple-system, Segoe UI, Roboto, sans-serif`;
+  // Axes in a region of the canvas: reg = { top, height, clear } (default: the whole canvas).
+  // xLabel = null leaves out the x-axis label (top subplot).
+  function frame(ctx, w, h, xr, yr, xLabel, yLabel, yTicks, reg) {
+    reg = Object.assign({ top: 0, height: h, clear: true }, reg || {});
+    const padB = xLabel === null ? 28 : PAD.b;
+    const y0 = reg.top + PAD.t, pw = w - PAD.l - PAD.r, ph = reg.height - PAD.t - padB;
+    const sx = v => PAD.l + (v - xr[0]) / (xr[1] - xr[0]) * pw;
+    const sy = v => y0 + (1 - (v - yr[0]) / (yr[1] - yr[0])) * ph;
+    if (reg.clear) ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+    const yt = yTicks || niceTicks(yr[0], yr[1], Math.max(3, Math.min(6, Math.round(ph / 45)))).map(t => [t, fmtSig(t, 3)]);
+    for (const [t] of yt) { ctx.beginPath(); ctx.moveTo(PAD.l, sy(t)); ctx.lineTo(PAD.l + pw, sy(t)); ctx.stroke(); }
+    const xt = niceTicks(xr[0], xr[1], Math.max(3, Math.round(pw / 70)));
+    for (const t of xt) { ctx.beginPath(); ctx.moveTo(sx(t), y0); ctx.lineTo(sx(t), y0 + ph); ctx.stroke(); }
+    ctx.strokeStyle = css('--axis'); ctx.strokeRect(PAD.l + .5, y0 + .5, pw, ph);
+    ctx.fillStyle = css('--muted'); ctx.font = FONT(12);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const t of xt) ctx.fillText(t.toLocaleString('en-US').replace('-', '−'), sx(t), y0 + ph + 6);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const [t, lab] of yt) ctx.fillText(String(lab).replace(/^-/, '−'), PAD.l - 7, sy(t));
+    ctx.fillStyle = css('--ink'); ctx.font = FONT(13); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    if (xLabel !== null) ctx.fillText(xLabel, PAD.l + pw / 2, reg.top + reg.height - 8);
+    ctx.save(); ctx.translate(14, y0 + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle';
+    ctx.fillText(yLabel, 0, 0); ctx.restore();
+    return { pw, ph, sx, sy, y0 };
+  }
+  function legend(ctx, x, y, items, alignRight) {
+    ctx.font = FONT(12); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    const wMax = Math.max(...items.map(it => ctx.measureText(it.text).width)) + 40;
+    const x0 = alignRight ? x - wMax : x;
+    ctx.fillStyle = css('--panel'); ctx.globalAlpha = 0.9; ctx.fillRect(x0 - 4, y - 10, wMax + 4, items.length * 18 + 2); ctx.globalAlpha = 1;
+    items.forEach((it, i) => {
+      const yy = y + i * 18;
+      if (it.kind === 'dot' || it.kind === 'ring') {
+        ctx.beginPath(); ctx.arc(x0 + 12, yy, 4, 0, 2 * Math.PI);
+        if (it.kind === 'dot') { ctx.fillStyle = it.color; ctx.fill(); } else { ctx.strokeStyle = it.color; ctx.lineWidth = 1.3; ctx.stroke(); }
+      } else {
+        ctx.strokeStyle = it.color; ctx.lineWidth = it.width || 2.5; ctx.setLineDash(it.dash || []);
+        ctx.beginPath(); ctx.moveTo(x0 + 2, yy); ctx.lineTo(x0 + 24, yy); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.fillStyle = css('--ink'); ctx.fillText(it.text, x0 + 32, yy);
+    });
+  }
+  function curve(ctx, sx, sy, f, xr, n = 500) {
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) { const x = xr[0] + i / n * (xr[1] - xr[0]), y = sy(f(x)); i ? ctx.lineTo(sx(x), y) : ctx.moveTo(sx(x), y); }
+    ctx.stroke();
+  }
+
+  // ---------- Data plot ----------
+  function drawData() {
+    const { ctx, w, h } = setupCanvas($('dataCanvas'));
+    const xr = CONFIG.xRange, yr = CONFIG.yRange;
+    const { pw, ph, sx, sy } = frame(ctx, w, h, xr, yr, CONFIG.xLabel, CONFIG.yLabel);
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    const tr = css('--train'), te = css('--test');
+    ctx.fillStyle = tr;
+    for (const i of TRAIN) { ctx.beginPath(); ctx.arc(sx(XD[i]), sy(YD[i]), 3.2, 0, 2 * Math.PI); ctx.fill(); }
+    ctx.strokeStyle = te; ctx.lineWidth = 1.2;
+    for (const i of TEST) { ctx.beginPath(); ctx.arc(sx(XD[i]), sy(YD[i]), 3.4, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.strokeStyle = css('--model'); ctx.lineWidth = 3;
+    curve(ctx, sx, sy, x => predict(x, S.p), [Math.min(...XD), Math.max(...XD)]);
+    ctx.restore();
+    const n = nOf(S.p);
+    legend(ctx, PAD.l + pw - 8, PAD.t + ph - 3 * 18 - 4, [
+      { kind: 'dot', color: tr, text: `training data (${Math.round(FRAC * 100)}%)` },
+      { kind: 'ring', color: te, text: `testing data (${100 - Math.round(FRAC * 100)}%)` },
+      { kind: 'line', color: css('--model'), text: `${n}-neuron network` },
+    ], true);
+  }
+
+  // ---------- Loss vs. step ----------
+  const SUP = e => '10' + String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+  function drawLoss() {
+    const { ctx, w, h } = setupCanvas($('lossCanvas'));
+    const A = S.hist.train, B = S.hist.test;
+    let lo = Infinity, hi = 0;
+    for (const v of A.concat(B)) if (isFinite(v) && v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (!isFinite(lo)) { lo = 1e-3; hi = 1; }
+    let L0 = Math.floor(Math.log10(lo) - 0.05), L1 = Math.ceil(Math.log10(hi) + 0.05); if (L1 - L0 < 1) L1 = L0 + 1;
+    const yt = []; for (let e = L0; e <= L1; e++) yt.push([e, SUP(e)]);
+    const nmax = Math.max(10, A.length - 1);
+    const { pw, ph, sx, sy } = frame(ctx, w, h, [0, nmax], [L0, L1], 'step', 'MSE', yt);
+    LV.pw = pw; LV.nmax = nmax;
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    const every = Math.max(1, Math.floor(A.length / 1500));
+    const ly = v => sy(Math.log10(Math.max(v, 1e-300)));
+    const cut = S.view === null ? A.length - 1 : S.view;   // shown step
+    // draw arr from index i0 to i1
+    const seg = (arr, i0, i1, col, dash) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(sx(i0), ly(arr[i0]));
+      for (let i = i0 - (i0 % every) + every; i < i1; i += every) ctx.lineTo(sx(i), ly(arr[i]));
+      ctx.lineTo(sx(i1), ly(arr[i1])); ctx.stroke(); ctx.setLineDash([]);
+    };
+    const line = (arr, col, dash) => {
+      seg(arr, 0, cut, col, dash);
+      if (cut < arr.length - 1) { ctx.globalAlpha = 0.3; seg(arr, cut, arr.length - 1, col, dash); ctx.globalAlpha = 1; }
+      ctx.beginPath(); ctx.arc(sx(cut), ly(arr[cut]), 3.5, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill();
+    };
+    if (S.view !== null) {   // a line at the step being shown
+      ctx.strokeStyle = css('--muted'); ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(sx(cut), PAD.t); ctx.lineTo(sx(cut), PAD.t + ph); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (LV.hover !== null && !LV.down) {   // where a click would go
+      ctx.strokeStyle = css('--grid'); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx(LV.hover), PAD.t); ctx.lineTo(sx(LV.hover), PAD.t + ph); ctx.stroke();
+    }
+    line(A, css('--model'), []); line(B, css('--testline'), [6, 4]);
+    ctx.restore();
+    legend(ctx, PAD.l + pw - 8, PAD.t + 14, [
+      { kind: 'line', color: css('--model'), text: 'training error', width: 2 },
+      { kind: 'line', color: css('--testline'), text: 'testing error', width: 2, dash: [6, 4] },
+    ], true);
+  }
+
+  // ---------- Clicking the loss plot ----------
+  // Click or drag along the loss plot to show the network at that step; arrow keys work too.
+  const LV = { pw: 1, nmax: 10, hover: null, down: false };
+  const lc = $('lossCanvas');
+  const stepAt = e => {
+    const r = lc.getBoundingClientRect();
+    const k = Math.round((e.clientX - r.left - PAD.l) / LV.pw * LV.nmax);
+    return Math.max(0, Math.min(S.hist.train.length - 1, k));
+  };
+  lc.addEventListener('pointerdown', e => {
+    if (S.running) pause();
+    LV.down = true; lc.setPointerCapture(e.pointerId); setView(stepAt(e));
+  });
+  lc.addEventListener('pointermove', e => {
+    if (LV.down) { setView(stepAt(e)); return; }
+    if (e.pointerType === 'mouse') { LV.hover = stepAt(e); if (!S.running) drawLoss(); }
+  });
+  const lossUp = () => { if (!LV.down) return; LV.down = false; renderAll(); };
+  lc.addEventListener('pointerup', lossUp);
+  lc.addEventListener('pointercancel', lossUp);
+  lc.addEventListener('pointerleave', () => { LV.hover = null; if (!S.running) drawLoss(); });
+  lc.addEventListener('keydown', e => {
+    const last = S.hist.train.length - 1, cur = S.view === null ? last : S.view, big = Math.max(1, Math.round(last / 50));
+    const to = { ArrowLeft: cur - (e.shiftKey ? big : 1), ArrowRight: cur + (e.shiftKey ? big : 1), Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); if (S.running) pause(); setView(to); renderAll();
+  });
+
+  // ---------- Neurons plot ----------
+  // Each neuron's contribution in lift units: SD_Y · c_k σ(m_k z + b_k), z = (x − MU_X)/SD_X.
+  // The constant is SD_Y · A + MU_Y, so the constant plus all the neurons is exactly the network.
+  const switchX = (p, k) => { const m = p[2 + 3 * k], b = p[3 + 3 * k]; return Math.abs(m) < 1e-9 ? NaN : MU_X + SD_X * (-b / m); };
+  const contrib = (x, p, k) => SD_Y * p[1 + 3 * k] * sigma(p[2 + 3 * k] * toZ(x) + p[3 + 3 * k]);
+  // Two subplots that share the angle axis: the network on top, its neurons below.
+  // The circles on the bottom plot can be dragged (see "Dragging a neuron" below).
+  const NV = { handles: [], ix: null, iy: null, yr: null, drag: null };
+  function drawNeurons() {
+    if (!$('neuronCard').open) return;
+    const { ctx, w, h } = setupCanvas($('neuronCanvas'));
+    const p = S.p, n = nOf(p), xr = CONFIG.xRange, cst = SD_Y * p[0] + MU_Y;
+    const hTop = Math.round(h * 0.42), hBot = h - hTop;
+    const marks = $('showSwitch').checked;
+    ctx.clearRect(0, 0, w, h);
+
+    // --- top: the data and the whole network ---
+    const T = frame(ctx, w, h, xr, CONFIG.yRange, null, CONFIG.yLabel, null, { top: 0, height: hTop, clear: false });
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, T.y0, T.pw, T.ph); ctx.clip();
+    ctx.fillStyle = css('--train');
+    for (const i of TRAIN) { ctx.beginPath(); ctx.arc(T.sx(XD[i]), T.sy(YD[i]), 2.4, 0, 2 * Math.PI); ctx.fill(); }
+    ctx.strokeStyle = css('--test'); ctx.lineWidth = 1;
+    for (const i of TEST) { ctx.beginPath(); ctx.arc(T.sx(XD[i]), T.sy(YD[i]), 2.6, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.strokeStyle = css('--model'); ctx.lineWidth = 3;
+    curve(ctx, T.sx, T.sy, x => predict(x, p), [Math.min(...XD), Math.max(...XD)]);
+    ctx.restore();
+
+    // --- bottom: each neuron's contribution and the constant ---
+    let yr = NV.drag ? NV.yr : null;                 // keep the scale still while dragging
+    if (!yr) {
+      let lo = Math.min(0, cst), hi = Math.max(0, cst);
+      for (let k = 0; k < n; k++) for (let i = 0; i <= 60; i++) {
+        const v = contrib(xr[0] + i / 60 * (xr[1] - xr[0]), p, k); lo = Math.min(lo, v); hi = Math.max(hi, v);
+      }
+      const pad = 0.08 * (hi - lo || 1); yr = [lo - pad, hi + pad];
+    }
+    NV.yr = yr;
+    const B = frame(ctx, w, h, xr, yr, CONFIG.xLabel, 'Contribution', null, { top: hTop, height: hBot, clear: false });
+    NV.ix = px => xr[0] + (px - PAD.l) / B.pw * (xr[1] - xr[0]);
+    NV.iy = py => yr[0] + (1 - (py - B.y0) / B.ph) * (yr[1] - yr[0]);
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, B.y0, B.pw, B.ph); ctx.clip();
+    ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(PAD.l, B.sy(0)); ctx.lineTo(PAD.l + B.pw, B.sy(0)); ctx.stroke();
+    ctx.strokeStyle = css('--const'); ctx.lineWidth = 2; ctx.setLineDash([8, 5]);
+    ctx.beginPath(); ctx.moveTo(PAD.l, B.sy(cst)); ctx.lineTo(PAD.l + B.pw, B.sy(cst)); ctx.stroke(); ctx.setLineDash([]);
+    for (let k = 0; k < n; k++) {
+      ctx.strokeStyle = neuronColor(k); ctx.lineWidth = (NV.drag && NV.drag.k === k) ? 3.6 : 2.4; ctx.setLineDash(neuronDash(k));
+      curve(ctx, B.sx, B.sy, x => contrib(x, p, k), xr); ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    // --- where each neuron switches: a dotted line through both plots, a circle on the bottom one ---
+    NV.handles = [];
+    if (marks) {
+      ctx.font = FONT(11); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let k = 0; k < n; k++) {
+        const xs = switchX(p, k); if (!(xs >= xr[0] && xs <= xr[1])) continue;
+        const X0 = B.sx(xs), Y0 = B.sy(SD_Y * p[1 + 3 * k] * sigma(0));
+        ctx.strokeStyle = neuronColor(k); ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+        ctx.beginPath(); ctx.moveTo(X0, T.y0); ctx.lineTo(X0, T.y0 + T.ph); ctx.moveTo(X0, B.y0); ctx.lineTo(X0, B.y0 + B.ph); ctx.stroke();
+        ctx.setLineDash([]);
+        // a small number at the top of the network plot, to match up the two plots
+        ctx.fillStyle = neuronColor(k); ctx.fillText(String(k + 1), X0, T.y0 + 9);
+        if (Y0 < B.y0 - 2 || Y0 > B.y0 + B.ph + 2) continue;
+        const r = (NV.drag && NV.drag.k === k) ? 10 : 8.5;
+        ctx.beginPath(); ctx.arc(X0, Y0, r, 0, 2 * Math.PI); ctx.fillStyle = css('--panel'); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = neuronColor(k); ctx.stroke();
+        ctx.fillStyle = css('--ink'); ctx.fillText(String(k + 1), X0, Y0 + 0.5);
+        NV.handles.push({ k, type: 'center', x: X0, y: Y0 });
+        // width handle: a diamond on the curve where the neuron is 88% of the way through its step,
+        // at z = z* + 2/m_k (σ(2) ≈ 0.88). It sits on the side where the neuron is "on".
+        const m = p[2 + 3 * k];
+        if (Math.abs(m) > 1e-9) {
+          const xw = MU_X + SD_X * (toZ(xs) + ACT.diamondZ / m), X1 = B.sx(xw), Y1 = B.sy(SD_Y * p[1 + 3 * k] * sigma(ACT.diamondZ));
+          if (X1 >= PAD.l - 2 && X1 <= PAD.l + B.pw + 2 && Y1 >= B.y0 - 2 && Y1 <= B.y0 + B.ph + 2 && Math.abs(X1 - X0) > 12) {
+            const s = (NV.drag && NV.drag.k === k && NV.drag.type === 'width') ? 8 : 6.5;
+            ctx.beginPath(); ctx.moveTo(X1, Y1 - s); ctx.lineTo(X1 + s, Y1); ctx.lineTo(X1, Y1 + s); ctx.lineTo(X1 - s, Y1); ctx.closePath();
+            ctx.fillStyle = neuronColor(k); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = css('--panel'); ctx.stroke();
+            NV.handles.push({ k, type: 'width', x: X1, y: Y1 });
+          }
+        }
+      }
+    }
+
+    // --- panel titles and legend ---
+    ctx.font = FONT(12); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const title = (txt, y) => {
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = css('--panel'); ctx.globalAlpha = 0.9; ctx.fillRect(PAD.l + 4, y - 9, tw + 10, 18); ctx.globalAlpha = 1;
+      ctx.fillStyle = css('--ink'); ctx.fillText(txt, PAD.l + 9, y);
+    };
+    title(`The network (${n} neuron${n > 1 ? 's' : ''})`, T.y0 + T.ph - 12);
+    title('Its pieces: the constant + each neuron', B.y0 + B.ph - 12);
+    if (w < 560) return;                 // small screens: the table's swatches are the legend
+    const items = [{ kind: 'line', color: css('--const'), dash: [8, 5], width: 2, text: 'constant A' }];
+    for (let k = 0; k < n; k++) items.push({ kind: 'line', color: neuronColor(k), dash: neuronDash(k), width: 2.4, text: `neuron ${k + 1}` });
+    const perCol = Math.ceil(items.length / (items.length > 7 ? 2 : 1));
+    for (let c = 0; c * perCol < items.length; c++)
+      legend(ctx, PAD.l + B.pw - 8 - c * 128, B.y0 + 12, items.slice(c * perCol, (c + 1) * perCol), true);
+  }
+
+  // ---------- Dragging a neuron ----------
+  // Left/right moves where neuron k switches: keep m_k, set b_k = −m_k z*, with z* the z-score of the new angle.
+  // Up/down changes the height of its step: the circle sits at half the step, so c_k = 2 · (height) / SD_Y.
+  // The diamond changes how sharp the step is (m_k), keeping the switching point fixed.
+  const nc = $('neuronCanvas');
+  const canvasXY = e => { const r = nc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const handleAt = (px, py) => {
+    let best = null, d0 = 14;
+    for (const hd of NV.handles) { const d = Math.hypot(px - hd.x, py - hd.y) + (hd.type === 'width' ? 3 : 0); if (d < d0) { d0 = d; best = hd; } }
+    return best;
+  };
+  nc.addEventListener('pointerdown', e => {
+    const [px, py] = canvasXY(e), hd = handleAt(px, py);
+    if (!hd) return;
+    e.preventDefault(); pause();
+    NV.drag = { k: hd.k, type: hd.type, dx: px - hd.x, dy: py - hd.y, zc: toZ(switchX(S.p, hd.k)) };
+    nc.setPointerCapture(e.pointerId); nc.classList.add('grabbing');
+    drawNeurons();
+  });
+  nc.addEventListener('pointermove', e => {
+    const [px, py] = canvasXY(e);
+    if (!NV.drag) { nc.classList.toggle('grab', !!handleAt(px, py)); return; }
+    const k = NV.drag.k, xr = CONFIG.xRange;
+    const x = Math.min(xr[1], Math.max(xr[0], NV.ix(px - NV.drag.dx)));
+    const y = Math.min(NV.yr[1], Math.max(NV.yr[0], NV.iy(py - NV.drag.dy)));
+    if (NV.drag.type === 'width') {
+      // keep the switching point z* fixed; the diamond is at z* + 2/m, so m = 2 / (z_diamond − z*).
+      // Dragging it across the circle flips the neuron between turning on and turning off.
+      let dz = toZ(x) - NV.drag.zc;
+      const minDz = 0.02 * ACT.diamondZ;        // the sharpest allowed: |m| ≤ 100
+      if (Math.abs(dz) < minDz) dz = (dz < 0 ? -1 : 1) * minDz;
+      S.p[2 + 3 * k] = ACT.diamondZ / dz;
+      S.p[3 + 3 * k] = -S.p[2 + 3 * k] * NV.drag.zc;
+      // if σ(0) = 0 (ReLU, sine), the circle can't set the height, so the diamond does: c = height / σ(diamondZ)
+      if (sigma(0) === 0) S.p[1 + 3 * k] = y / (SD_Y * sigma(ACT.diamondZ));
+    } else {
+      const m = S.p[2 + 3 * k];
+      if (Math.abs(m) > 1e-9) S.p[3 + 3 * k] = -m * toZ(x);
+      if (sigma(0) !== 0) S.p[1 + 3 * k] = y / (SD_Y * sigma(0));   // the circle sits at height c σ(0)
+    }
+    S.msg = `Neuron ${k + 1} changed by hand. Press Play to train from here.`; S.msgKind = 'ok';
+    startHistory(); renderAll(false);
+  });
+  const endDrag = () => {
+    if (!NV.drag) return;
+    NV.drag = null; nc.classList.remove('grabbing');
+    startHistory(); renderAll();
+  };
+  nc.addEventListener('pointerup', endDrag);
+  nc.addEventListener('pointercancel', endDrag);
+
+  // ---------- Parameter table ----------
+  function buildTable() {
+    const n = nOf(S.p), body = $('paramBody');
+    let html = `<tr><td><span class="swatch" style="border-top-style:dashed;border-color:var(--const)"></span>constant <math><mi>A</mi></math></td>
+      <td colspan="3" style="text-align:left"><input type="number" step="any" data-i="0" aria-label="A"></td><td></td><td id="cstOut"></td></tr>`;
+    for (let k = 0; k < n; k++) {
+      const dash = neuronDash(k).length ? (neuronDash(k)[0] <= 2 ? 'dotted' : 'dashed') : 'solid';
+      html += `<tr><td><span class="swatch" style="border-top-style:${dash};border-color:${neuronColor(k)}"></span>neuron ${k + 1}</td>` +
+        [1, 2, 3].map(j => `<td><input type="number" step="any" data-i="${1 + 3 * k + j - 1}" aria-label="${['c', 'm', 'b'][j - 1]} ${k + 1}"></td>`).join('') +
+        `<td id="sw${k}"></td><td id="ht${k}"></td></tr>`;
+    }
+    body.innerHTML = html;
+    body.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+      const v = +inp.value; if (inp.value === '' || !isFinite(v)) { updateTable(true); return; }
+      pause(); S.p[+inp.dataset.i] = v; S.msg = 'Parameter changed by hand: new loss history from here.'; S.msgKind = 'ok';
+      startHistory(); renderAll();
+    }));
+    updateTable(true);
+  }
+  function updateTable(force) {
+    if (!$('neuronCard').open) return;
+    const p = S.p, n = nOf(p);
+    document.querySelectorAll('#paramBody input').forEach(inp => {
+      if (force || document.activeElement !== inp) inp.value = (+p[+inp.dataset.i].toPrecision(4)).toString();
+    });
+    const out = $('cstOut'); if (out) out.textContent = 'level ' + fmtFix(SD_Y * p[0] + MU_Y, 3);
+    for (let k = 0; k < n; k++) {
+      const xs = switchX(p, k), m = p[2 + 3 * k];
+      const dir = { sigmoid: m < 0 ? ', turns off' : ', turns on', relu: m < 0 ? ', ramp to the left' : ', ramp to the right' }[ACT_KEY] || '';
+      $('sw' + k).textContent = !isFinite(xs) ? 'never (flat)' : fmtFix(xs, 1) + CONFIG.xUnit +
+        (xs < Math.min(...XD) || xs > Math.max(...XD) ? ' (outside data)' : '') + dir;
+      const c = SD_Y * p[1 + 3 * k];
+      let d;
+      if (ACT_KEY === 'sigmoid') d = c * (m < 0 ? -1 : 1);       // +c if it turns on, −c if it turns off
+      else if (ACT_KEY === 'relu') d = c * m / SD_X;             // change in lift per degree along the ramp
+      else if (ACT_KEY === 'gaussian') d = c;                    // height of the bump (negative: a dip)
+      else d = Math.abs(c);                                      // amplitude of the wave
+      $('ht' + k).textContent = (d >= 0 && ACT_KEY === 'sigmoid' ? '+' : '') + fmtFix(d, ACT_KEY === 'relu' ? 4 : 3);
+    }
+  }
+
+  // ---------- Status and text ----------
+  function updateStatus() {
+    const n = nOf(S.p), tr = S.hist.train[S.steps], te = S.hist.test[S.steps];   // S.steps = the step shown
+    let t = `Step <b>${S.steps.toLocaleString('en-US')}</b> &nbsp;·&nbsp; training MSE <b>${fmtSig(tr)}</b> &nbsp;·&nbsp; testing MSE <b>${fmtSig(te)}</b>`
+      + ` &nbsp;·&nbsp; ‖gradient‖ ${fmtSig(S.gnorm, 3)} &nbsp;·&nbsp; ${3 * n + 1} parameters`;
+    if (S.msg) t += `<br><span class="${S.msgKind}">${S.msg}</span>`;
+    else if (!S.steps && !S.running) t += '<br>Press Play to train from the random initial guess.';
+    $('status').innerHTML = t;
+    if (!S.running) $('srSummary').textContent =
+      `${n}-neuron network after ${S.steps} gradient descent steps. Training MSE ${fmtSig(tr)}, testing MSE ${fmtSig(te)}.`;
+  }
+  let lastTable = 0;
+  function renderAll(full = true) {
+    drawData(); drawLoss(); drawNeurons(); updateStatus();
+    const now = performance.now();
+    if (full || now - lastTable > 200) { updateTable(); lastTable = now; }
+  }
+
+  // ---------- Page text ----------
+  const MI = s => `<math>${s}</math>`;
+  $('intro').innerHTML = `A neural network ${MI('<mover accent="true"><mi>y</mi><mo stretchy="false">^</mo></mover><mo>=</mo><mi>A</mi><mo>+</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msub><mi>c</mi><mi>k</mi></msub><mi>σ</mi><mo stretchy="false">(</mo><msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo stretchy="false">)</mo>')}
+    learns the shape of the wing lift data. Choose the number of neurons, train it with gradient descent, and watch the training and testing error.
+    Open <b>The neurons</b> below the plots to see the pieces the network adds up.`;
+  function splitText() {
+    $('dataHint').textContent = `${CONFIG.yLabel} vs. ${CONFIG.xLabel.toLowerCase()}: ${N} points, ${nTrain} for training and ${N - nTrain} for testing.`;
+    $('splitNote').textContent = `${nTrain} training points and ${N - nTrain} testing points. Changing the split starts the network over (like Reset), because the scaling uses the training data.`;
+  }
+  splitText();
+
+  function actText() {
+    const xname = CONFIG.xLabel.replace(/\s*\(.*\)/, '').toLowerCase();
+    $('switchHead').textContent = { sigmoid: 'switches at', relu: 'kink at', gaussian: 'center at', sine: 'zero crossing at' }[ACT_KEY] + ` (${xname})`;
+    $('heightHead').textContent = ACT.size + ' (' + CONFIG.yLabel.toLowerCase() + ')';
+    const c = MI('<msub><mi>c</mi><mi>k</mi></msub>'), m = MI('<msub><mi>m</mi><mi>k</mi></msub>');
+    const circleDoes = sigma(0) !== 0 ? `left/right to move the neuron, up/down to change its height (${c})` : 'left/right to move the neuron';
+    const diamondDoes = sigma(0) !== 0 ? `left/right to make it sharper or gentler (${m})`
+      : `left/right to make it steeper or gentler (${m}), up/down to change its height (${c})`;
+    $('neuronHint').innerHTML = `With the ${ACT.menu} activation ${MI('<mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo>' + ACT.ml)}, each neuron
+      ${MI('<msub><mi>c</mi><mi>k</mi></msub><mi>σ</mi><mo stretchy="false">(</mo><msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo stretchy="false">)</mo>')} is ${ACT.shape}, shown in lift units.
+      The constant (dashed gray) plus all the neurons is exactly the network on top. Each neuron has three parameters, and you can drag all three.
+      The <b>numbered circle</b> sits where ${MI('<msub><mi>m</mi><mi>k</mi></msub><mi>x</mi><mo>+</mo><msub><mi>b</mi><mi>k</mi></msub><mo>=</mo><mn>0</mn>')}: drag it ${circleDoes}.
+      Drag the <b>diamond</b> ${diamondDoes}.`;
+  }
+  actText();
+  $('tableNote').textContent = 'c, m and b are in z-score units, as the code stores them. Type in a box to change a parameter by hand.';
+
+  // ---------- Events ----------
+  $('play').addEventListener('click', play);
+  $('step').addEventListener('click', () => { pause(); dropLaterSteps(); S.msg = ''; gdStep(); S.gnorm = norm(grad(S.p)); renderAll(); });
+  $('restart').addEventListener('click', newStart);
+  const actSel = $('act');
+  for (const [key, a] of Object.entries(ACTS)) { const o = document.createElement('option'); o.value = key; o.textContent = a.menu; actSel.appendChild(o); }
+  actSel.value = ACT_KEY;
+  actSel.addEventListener('change', () => { ACT_KEY = actSel.value; ACT = ACTS[ACT_KEY]; actText(); newStart(); });
+  const pctIn = $('trainPct'), sseedIn = $('splitSeed');
+  pctIn.value = Math.round(CONFIG.trainFraction * 100); sseedIn.value = CONFIG.splitSeed;
+  function resplit() {
+    let pct = Math.round(+pctIn.value); if (!(pct >= 10)) pct = 10; pct = Math.min(95, pct); pctIn.value = pct;
+    const s = Math.round(+sseedIn.value) || 0; sseedIn.value = s;
+    makeSplit(pct / 100, s); splitText(); newStart();
+  }
+  pctIn.addEventListener('change', resplit);
+  sseedIn.addEventListener('change', resplit);
+  $('newSplitSeed').addEventListener('click', () => {
+    let s; do { s = Math.floor(Math.random() * 10000); } while (s === +sseedIn.value);
+    sseedIn.value = s; resplit();
+  });
+  $('newSeed').addEventListener('click', () => {
+    let s; do { s = Math.floor(Math.random() * 10000); } while (s === +seedIn.value);
+    seedIn.value = s; newStart();
+  });
+  nIn.addEventListener('change', newStart);
+  seedIn.addEventListener('change', newStart);
+  maxIn.addEventListener('change', () => { readLimits(); if (!S.running) { S.msg = ''; renderAll(); } });
+  tolIn.addEventListener('change', () => { readLimits(); if (!S.running) { S.msg = ''; renderAll(); } });
+  $('neuronCard').addEventListener('toggle', () => { if ($('neuronCard').open) { buildTable(); renderAll(); } });
+  $('showSwitch').addEventListener('change', () => drawNeurons());
+  let rt = 0;
+  new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => renderAll(), 60); }).observe(document.body);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { buildTable(); renderAll(); });
+
+  newStart();
+})();
+</script>
+</body>
+</html>

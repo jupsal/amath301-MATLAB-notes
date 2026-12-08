@@ -1,0 +1,625 @@
+# Neural networks {#sec-neural-networks}
+
+::: {.prep-reminder}
+{{< var notes-reminder >}} The PREP for this topic: [Lesson 26 PREP: Motivation for, and introduction to, neural networks]({{< var prep.lesson26 >}}) and [Lesson 27 PREP: Multilayer neural nets, fitrnet and fitcnet]({{< var prep.lesson27 >}}). <!-- NEW: Lesson 27 -->
+:::
+
+::: {.callout-note appearance="simple"}
+## Learning objectives
+
+Throughout this chapter, you will learn to:
+
+- Recognize that neural networks are appropriate for regression when no suitable candidate model function exists.
+- Construct a neural network model by summing weighted sigmoid neurons with a bias term, and identify the number of parameters given $n$ neurons.
+- Use `randn` with a fixed seed to generate reproducible initial guesses, and explain why setting a seed matters.
+- Fit a neural network to real-world data and recognize how the number of neurons and random seed affect the result.
+- Distinguish between regression and classification problems, and identify which type applies to a given real-world scenario.
+- Connect the terminology used in standard neural network descriptions (neuron, weight, activation, hidden layer) to the parts of our hand-built model.
+- Recognize that the neural network built in class is a shallow, single-layer neural net.
+- Recognize how the options of `fitrnet` replace the steps of our hand-built model.
+- Distinguish between `fitrnet` and `fitcnet`, and identify which is appropriate for a given problem.
+:::
+
+## A summary of what we have been doing and a motivation for Neural Nets {#sec-nn-motivation}
+
+To do regression, we have always started with a **candidate function** with parameters to fit:
+
+| Model | Candidate function | Parameters |
+|:---|:---|:---|
+| Line (@sec-polyfit) | $y(x) = mx + b$ | $m, b$ |
+| Gaussian (@sec-gaussian-fit) | $y(x) = A e^{-(x - \mu)^2/(2\sigma^2)}$ | $A, \mu, \sigma$ |
+| Exponential (homework) | $y(t) = a + b e^{rt}$ | $a, b, r$ |
+| Exponential + sinusoid (homework) | $y(t) = a + b e^{rt} + c \sin\bigl(d(t - e)\bigr)$ | $a, b, r, c, d, e$ |
+
+: Candidate functions we have used. {#tbl-candidate-functions}
+
+In each case there was a natural formula to choose. What if there isn't an obvious shape for the data? What function would we use to model the data?
+
+### Lift on a wing section {#sec-wing-data}
+
+To understand how a wing produces lift, engineers build a model of a slice of a wing, called a **wing section**, and mount it in a wind tunnel. They vary the angle of the wing (the **angle of attack**) and measure the lift it creates. Here, the lift is a unitless number, the **lift coefficient**. The data below is simulated, but it is similar to real wind tunnel data.
+
+![Lift coefficient vs. angle of attack. The lift grows steadily (linearly) as the wing tilts up, drops sharply after the wing stalls near 13°, then rises slowly as the wing starts to act like a flat board.](../figures/motivation_fig.png){#fig-wing-data fig-alt="Gray data points of lift coefficient versus angle of attack from -10 to 60 degrees. The lift rises in a nearly straight line from about -0.7 at -10 degrees, labeled 'lift grows steadily (linearly)', to a peak of about 1.25 near 12 degrees, labeled 'stall'. It then drops quickly to about 0.7 near 20 degrees, rises slowly to about 1.05 near 45 degrees, labeled 'wing acts like a flat board', and stays near 1 up to 60 degrees. The data is noisy, with two measurements at each angle."}
+
+The data only tells us the lift at the angles in the experiment, and it is noisy. To design a flight simulator or a new wing, we need to predict the lift at **every** angle: we need a continuous model.
+
+An interpolating function (@sec-interpolation) is the wrong tool here, for two reasons:
+
+1. The data is noisy, and an interpolant would learn the noise.
+2. The data isn't a function: each angle has two measurements. No function can go through every data point.
+
+So we want regression, but the data is made of several shapes (increasing linearly, then decreasing, then slowly increasing), and no single formula we know matches all of them. A polynomial can get close, but with wiggles that don't match the data, and high degrees overfit (@sec-detect-overfitting).
+
+A **neural network** (neural net, or NN) lets us do regression without choosing the shape of the function first. The network *learns* the shape.
+
+:::: {.callout-tip collapse="true"}
+## Practice: why neural nets?
+
+Which of the following best describes why we need neural networks for the wing data?
+
+a. The data has too many points for our previous regression models to handle.
+b. We don't have a candidate model function to write down that captures distinct regions of the data well.
+c. Any exponential model would have too much error. We need to decrease modeling error as much as possible.
+d. The data appears to be collected incorrectly, so we need to use neurons from our big brains to make sense of it.
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+Option b.
+:::
+::::
+
+## Building a flexible function {#sec-nn-model}
+
+A neural network is a very flexible function, built by adding together simple functions, with parameters chosen to minimize a loss function. The "minimize a loss function" part is regression, as before (@sec-regression-fminsearch). What's new is the flexible function.
+
+We write the model as $f(x; p)$. The semicolon means $f$ is a function of $x$, the independent variable, that also depends on parameters $p$. For example, the line is $f(x; m, b) = mx + b$. Regression minimizes the MSE loss over the parameters,
+$$
+E(p) = \frac{1}{N}\sum_{k=1}^{N} \bigl(f(x_k; p) - y_k\bigr)^2.
+$$
+
+### Polynomials: a weighted sum of monomials {#sec-nn-polynomials}
+
+Polynomial regression already builds a model by adding up simple functions. A degree-3 fit,
+$$
+f(x; p) = a_3 x^3 + a_2 x^2 + a_1 x + a_0,
+$$
+is a weighted sum of the monomials $x^3, x^2, x, 1$. Regression learns the weights $a_3, a_2, a_1, a_0$.
+
+![A degree-3 fit to the wing data (top) and its four terms (bottom). The fit is the sum of the four curves in the bottom panel.](../figures/constituent_parts.png){#fig-constituent-parts fig-alt="Two panels. Top: the wing data with a green degree-3 polynomial fit, which rises from -0.8 at -10 degrees, levels off near 1 from about 20 to 50 degrees, and rises slightly at 60 degrees, missing the stall peak and dip. Bottom: the four terms of the fit, a3 x cubed, a2 x squared, a1 x, and a0, plotted against angle of attack. The constant term is a horizontal line, the linear term is nearly flat, the quadratic term curves down at both ends, and the cubic term rises steeply toward 60 degrees."}
+
+The monomials are fixed: they always have the same shape, and regression only chooses how much of each to use. A neural network uses the same idea with **more flexible building blocks**, called neurons, whose shapes regression can also adjust.
+
+### A single neuron {#sec-neuron}
+
+A **neuron** is something that is either off or on, depending on its input. The simplest function like this is the **Heaviside function**,
+$$
+H(x) = \begin{cases} 1, & x \ge 0,\\ 0, & x < 0. \end{cases}
+$$
+It is off for $x < 0$ and on (it "fires") for $x \ge 0$. To make it fire somewhere else, shift the input:
+$$
+H(x + b) = \begin{cases} 1, & x \ge -b,\\ 0, & x < -b. \end{cases}
+$$
+For example, $H(x + 1)$ fires at $x = -1$.
+
+::: {.panel-tabset}
+## $H(x)$
+
+![The Heaviside function jumps from 0 to 1 at $x = 0$.](../figures/heaviside.png){fig-alt="A step function for x from -3 to 3: a horizontal line at 0 for x less than 0, ending in an open circle at the origin, and a horizontal line at 1 for x greater than or equal to 0, starting with a filled circle at (0, 1)."}
+
+## $H(x + 1)$
+
+![The shifted Heaviside function $H(x + 1)$ jumps at $x = -1$.](../figures/heaviside_shifted.png){fig-alt="The same step function shifted left: 0 for x less than -1, with an open circle at (-1, 0), and 1 for x greater than or equal to -1, with a filled circle at (-1, 1)."}
+:::
+
+The Heaviside function doesn't work well in practice, because its derivative doesn't exist at the jump, and we need derivatives to optimize (@sec-gradient). Instead, neurons use smooth functions, called **activation functions**. We will use the **sigmoid**,
+$$
+\sigma(x) = \frac{1}{1 + e^{-x}}.
+$$
+
+![The sigmoid function is a smoothed-out version of the Heaviside function. Its output goes from 0 to 1.](../figures/sigmoid.png){#fig-sigmoid fig-alt="An S-shaped curve for x from -5 to 5. It is close to 0 on the left, rises smoothly through 0.5 at x = 0, and levels off close to 1 on the right."}
+
+$\sigma(x)$ is a smoothed-out version of $H(x)$, and its derivative exists everywhere. To make a neuron flexible, give it two parameters:
+$$
+\sigma(mx + b).
+$$
+
+- $b$ **shifts** where the neuron turns on, like $H(x + b)$.
+- $m$ changes **how quickly** the output goes from 0 to 1: a larger $|m|$ gives a sharper step. A negative $m$ flips it, so the neuron turns off instead of on.
+
+This is the general form of a single neuron.
+
+::: {.callout-note appearance="simple"}
+Other common activation functions are $\tanh(mx + b)$ and $\max(0, mx + b)$, called the **rectified linear unit (ReLU)**. ReLU is the most popular right now.
+:::
+
+### A network of neurons {#sec-network}
+
+To build a simple neural network, add together $n$ neurons, each with its own weight:
+$$
+\begin{aligned}
+f(x; p) &= A + c_1 \sigma(m_1 x + b_1) + c_2 \sigma(m_2 x + b_2) + \dots + c_n \sigma(m_n x + b_n) \\
+& = A + \sum_{k=1}^{n} c_k \sigma(m_k x + b_k).
+\end{aligned}
+$$
+
+- $A$ is a vertical offset, called a **bias**.
+- Each neuron $k$ has a weight $c_k$ (how tall its step is), a slope $m_k$, and a shift $b_k$.
+
+So the parameters are
+$$
+p = [A, c_1, m_1, b_1, c_2, m_2, b_2, \dots, c_n, m_n, b_n],
+$$
+which is $3n + 1$ numbers: 3 for each neuron, plus $A$.
+
+Each term makes a small step, bump, or bend, and adding them together in different ways makes complex shapes. **We didn't choose the shape of $f$.** We chose the ingredients, and the shape depends on the parameters $p$. For example, with two or three neurons:
+$$
+\begin{aligned}
+f_1(x; p_1) &= 3\sigma(5x - 5) - 3\sigma(5x - 15),\\
+p_1 &= [0, 3, 5, -5, -3, 5, -15],\\[2em]
+f_2(x; p_2) &= -0.2\sigma(0.2x - 4) - 9\sigma(x - 1) + 2\sigma(0.3x + 0.4), \\
+p_2 &= [0, -0.2, 0.2, -4, -9, 1, -1, 2, 0.3, 0.4].
+\end{aligned}
+$$
+
+![Two neural-net functions. $f_1$ is a bump: a step up at $x = 1$ followed by a step down at $x = 3$. $f_2$ is a gentle hill followed by a steep drop.](../figures/nn_two_examples.png){#fig-nn-examples fig-alt="Two curves for x from -5 to 5. The blue curve f1 is 0, rises to a flat-topped bump of height 3 between about x = 1 and x = 3, and falls back to 0. The orange curve f2 starts near 0.5, rises slightly to about 0.75 near x = -2, then drops smoothly to about -6.8 at x = 5."}
+
+::: {.callout-note appearance="simple"}
+In machine learning, the $b_k$ inside the neurons are also called biases (of the *input layer*). $A$ is the bias of the output.
+:::
+
+<!-- NEW -->
+The [neural network explorer](../files/nn_explorer.html) fits this model to the wing data (@sec-wing-data). Open **The neurons** to see each term $c_k \sigma(m_k x + b_k)$ under the whole network, and drag a neuron to change its parameters.
+
+### The model in MATLAB {#sec-neural-model-matlab}
+
+The candidate function unpacks $A$, then every $c_k$, $m_k$, and $b_k$ from `params`, then adds up the neurons in a loop. After $A$, the parameters come in groups of 3, so `params(2:3:end)` picks out every $c_k$:
+
+| Parameters | Positions in `params` | Code |
+|:---|:---|:---|
+| $A$ | 1 | `params(1)` |
+| $c_1, c_2, \dots$ | 2, 5, 8, … | `params(2:3:end)` |
+| $m_1, m_2, \dots$ | 3, 6, 9, … | `params(3:3:end)` |
+| $b_1, b_2, \dots$ | 4, 7, 10, … | `params(4:3:end)` |
+
+: Unpacking the parameters. {#tbl-nn-unpack}
+
+```matlab
+% A single neuron: the sigmoid
+function s = sigma(z)
+    s = 1./(1 + exp(-z));
+end
+
+% The candidate function f(x; params), where
+% params = [A, c_1, m_1, b_1, ..., c_n, m_n, b_n]
+function yhat = neural_model(x, params)
+    A = params(1);         % the bias
+    c = params(2:3:end);   % weights
+    m = params(3:3:end);   % slopes
+    b = params(4:3:end);   % shifts
+
+    total = A;             % start the sum at A
+    for k = 1:length(c)    % Add up in loop
+        total = total + c(k)*sigma(m(k)*x + b(k));
+    end
+    yhat = total;
+end
+```
+
+The number of neurons is `length(c)`, so the same function works for any $n$.
+
+:::: {.callout-tip collapse="true"}
+## Practice: what is a neural net?
+
+1. Which of the following best describes how we use neurons (the $\sigma$ functions)?
+
+   a. They are chosen to match the shape of the data exactly.
+   b. They are used as the model function to minimize for regression.
+   c. We add them together with different weights to create a candidate function for regression.
+
+2. How many parameters does a neural net with $n = 4$ neurons, set up as above, have?
+
+   a. 4
+   b. 8
+   c. 12
+   d. 13
+
+3. For a neural net with $n = 4$ neurons, how long is the initial guess for minimizing the loss with `fminsearch`?
+
+   a. Length 4
+   b. Length 12
+   c. Length 13
+   d. Length 26
+
+4. What is the key advantage of a neural network over our previous regression models, like the Gaussian or polynomial fit?
+
+   a. Neural networks always have lower error.
+   b. Neural networks don't require any parameters.
+   c. Neural networks don't require us to choose the shape of the model in advance.
+   d. Neural networks are faster to optimize.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option c.
+2. Option d: $3 \cdot 4 + 1 = 13$.
+3. Option c. The initial guess has one entry for each parameter.
+4. Option c.
+:::
+::::
+
+## Training the network {#sec-nn-training}
+
+Training the network is regression, with the same steps as before (@sec-regression-fminsearch) and the same preprocessing (@sec-preprocessing-order). The only new ingredient is the initial guess.
+
+### A random initial guess {#sec-randn}
+
+A network with $n$ neurons has $3n + 1$ parameters, and we have no idea what they should be. So the initial guess is random. [`randn(1, N)`](https://www.mathworks.com/help/matlab/ref/randn.html) makes an array of `N` random numbers from a standard normal distribution (a Gaussian with mean 0 and standard deviation 1):
+
+```matlab
+params_init = randn(1, 3*n + 1);
+```
+
+Each call to `randn` gives different numbers. Different initial guesses can lead an optimizer to different local minima (@sec-local-global), so we would get a different model every time we ran the code. To make the code **reproducible**, set a **seed** with `rng` first, as for the training/testing split (@sec-split-matlab):
+
+```matlab
+rng(0)           % set the seed
+randn(1, 3)      % the same 3 numbers every time
+```
+
+Random number generators compute **pseudorandom** numbers: they start from a number, the seed, and do complicated arithmetic with it. The seed is usually something like your computer's clock, unless you set it. With a fixed seed, the code makes the same model every time it runs, including on someone else's computer. A different seed gives a different (but still reproducible) model.
+
+:::: {.callout-tip collapse="true"}
+## Practice: random initial guesses
+
+1. What does `randn(1, 5)` return?
+
+   a. The same 5 random numbers every time it is called.
+   b. 5 random numbers from a standard-normal distribution.
+   c. 5 random numbers between 0 and 1.
+   d. A random seed of 5.
+
+2. Why is setting a random seed important when fitting a neural network?
+
+   a. It guarantees the optimization finds the global minimum, and hence the best model.
+   b. It speeds up the optimization algorithm.
+   c. It ensures the same random initial guess is used each time, making results reproducible.
+
+3. For a neural net with 20 neurons, what goes in `randn(1, __)` for the initial guess?
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option b.
+2. Option c. A seed doesn't make the result better, only repeatable.
+3. $3 \cdot 20 + 1 = 61$.
+:::
+::::
+
+### Putting it together {#sec-nn-pipeline}
+
+For the wing data:
+
+1. Split the data into 70% training and 30% testing data (@sec-split-matlab).
+2. Z-score scale both, with the mean and standard deviation of the training data (@sec-preprocessing-order).
+3. Choose the number of neurons, set the seed, and make a random initial guess.
+4. Minimize the MSE of `neural_model` on the scaled training data.
+5. Make a model that takes and returns the original units, and compute the testing error.
+
+```matlab
+num_neurons = 5;
+rng(rng_num)                                     % same seed as the split
+params_init = randn(1, 3*num_neurons + 1);
+
+loss = @(params) MSE(dep_train_z, neural_model(ind_train_z, params));
+opts = optimset('MaxFunEvals', 1e8, 'MaxIter', 1e8);
+params_fmin = fminsearch(loss, params_init, opts);
+
+% The trained network, in the original units (angle in, lift out)
+fmin_model = @(x) std_dep*neural_model((x - mu_ind)/std_ind, params_fmin) + mu_dep;
+test_error = MSE(dep_test, fmin_model(ind_test))
+```
+
+By default, `fminsearch` stops after $200 \times$ (the number of parameters) function evaluations. With 16 parameters, that usually isn't enough to find a good fit, so we raise the limits with [`optimset`](https://www.mathworks.com/help/matlab/ref/optimset.html).
+
+The network can also be trained with gradient descent (@sec-gd-2d). The gradient
+of the loss, `MSE_grad`, is given in the lesson file; you don't need to know how
+to derive it (though you should be able to if you've taken Calculus 3!).
+Gradient descent keeps working well when there are many parameters, where
+`fminsearch` breaks down, and we can track the loss at every step.
+
+![A 5-neuron network trained on the wing data with gradient descent and with `fminsearch`. Gradient descent follows the steady rise, the stall peak, the dip, and the slow rise afterward. The `fminsearch` fit smooths over the stall peak and the dip. We can determine which is more accurate by calculating testing error for both.](../figures/nn_fit.png){#fig-nn-fit fig-alt="Lift coefficient versus angle of attack from -10 to 60 degrees, titled 'NN for wing data'. Filled gray dots are training data (70 percent) and open orange circles are testing data (30 percent). A solid purple curve (5-neuron network, gradient descent) follows the middle of the data throughout: it rises in a nearly straight line from about -0.73 at -10 degrees to a peak of about 1.18 near 12 degrees, drops to about 0.71 near 21 degrees, rises to about 1.02 near 42 degrees, and falls slightly to about 0.94 at 60 degrees. A dashed yellow curve (5-neuron network, fminsearch) starts too high, at about -0.55 at -10 degrees, and levels off at about 0.98 near 11 degrees, below the stall peak. It then decreases slowly to about 0.82 near 25 degrees, above the dip, and after 30 degrees it nearly matches the purple curve."}
+
+
+The result depends on two choices:
+
+- **The number of neurons.** One neuron is a single S-shaped step, which can't make the peak and the dip. A few neurons are enough for this data. Too many neurons, like too high a polynomial degree, can overfit: compare the training and testing errors (@sec-detect-overfitting).
+- **The seed.** A different seed gives a different initial guess, which can lead to a different local minimum and a different model. If a fit looks bad, try another seed.
+
+Try both in the [neural network explorer](../files/nn_explorer.html). It trains with gradient descent and plots the training and testing error at every step. You can also change the train/test split, the step size, the stopping tolerance, and the activation function $\sigma$. Its seeds don't match MATLAB's `rng`, so its fits won't match the lesson file's exactly.
+
+::::: {.exercise}
+### Exercise: A single-layer neural net for wing data {#sec-ex-neural-net}
+
+**Lesson files:** [Lesson_26_wing_data_NN.m](../files/Lesson_26_wing_data_NN.m) · [wing_lift_curve.csv](../files/wing_lift_curve.csv) · [Neural network explorer](../files/nn_explorer.html) 
+
+**Learning outcomes.** This exercise should help you to:
+
+- Recognize that neural networks are appropriate for regression when no suitable candidate model function exists.
+- Construct a neural network model by summing weighted sigmoid neurons with a bias term, and identify the number of parameters given $n$ neurons.
+- Use `randn` with a fixed seed to generate reproducible initial guesses, and explain why setting a seed matters.
+- Fit a neural network to real-world data and recognize how the number of neurons and random seed affect the result.
+
+:::: {.callout-note collapse="true" appearance="simple"}
+## Full exercise
+
+We have learned the basic form of a single-layer neural net,
+$$
+f(x; p) = A + \sum_{k=1}^{n} c_k \sigma(m_k x + b_k),
+$$
+where $A$ is a vertical offset, called a bias, and $p = [A, c_1, m_1, b_1, \dots, c_n, m_n, b_n]$ is a collection of $3n + 1$ parameters that we find by minimizing a loss function.
+
+This exercise looks a bit different from usual. Instead of writing code, read through the completed code in the lesson file, part by part, and discuss it with your neighbors. It puts together everything we've learned to create and train this neural net. Stop to ask questions about any part you don't understand. In particular:
+
+- How does `neural_model` unpack `params`? Check it for $n = 2$ neurons.
+- Train with `fminsearch` using the default limits, then with the larger limits in `opts`. What changes?
+- Change the number of neurons, starting from 1. How many neurons does this data need?
+- Change the seed. Does the model change?
+- Train with gradient descent instead, and plot the training and testing loss at every step.
+
+::: {.callout-tip collapse="true" appearance="simple"}
+## Takeaways and common mistakes
+
+**Key takeaways**
+
+- The neural net is regression with a very flexible candidate function. The loss, the scaling, the split, and the optimizers are the same as before.
+- `params` has $3n + 1$ entries: $A$, then $c_k, m_k, b_k$ for each neuron.
+- One neuron can't capture the stall; a few neurons can.
+- With a fixed seed, the code makes the same model every time. A different seed can give a different model.
+- `fminsearch` needs larger `MaxFunEvals` and `MaxIter` to fit a network well.
+
+**Common mistakes**
+
+- An initial guess of the wrong length: it needs $3n + 1$ entries, not $n$ or $3n$.
+- Plotting or testing the model with unscaled inputs, or forgetting to unscale its output.
+:::
+::::
+:::::
+
+
+::: {.checkpoint}
+{{< var checkpoints.HW9 >}} cover up through here.
+:::
+
+## Regression versus classification {#sec-classification}
+
+::: {.motivation}
+So far, every model has predicted a number. Many questions ask for a category instead: yes or no, spam or not spam, which digit. Neural networks can answer these questions too.
+:::
+
+For the wing data, the network predicts the lift coefficient from the angle of attack. The lift coefficient **can be any value on a continuous scale**. Predicting a number on a continuous scale is **regression**.
+
+Sometimes we want to ask questions with a discrete set of possible answers instead. For example, with this data we could ask "at this angle of attack, can the wing make an airplane fly?" There are two answers:
+
+1. Yes.
+2. No.
+
+The answer belongs to one of two **categories**: we want to **classify** each data point as able to create flight or not able to create flight. This is not regression, because the output can't be any number. It can only be one of two categories. This type of task is called **classification**, and it is one of the most widely used applications of neural networks.
+
+We can't build a classification model for this question, because we don't have any **labeled** training data: we don't know which angles produce flight, so there is nothing to train on.
+
+::: {.callout-note appearance="simple"}
+All of the models we have built so far were trained on data where we *knew the correct output* for each input. These are called **supervised learning** problems. When we don't have **labels** that identify the correct answer for each data point, we are doing **unsupervised learning**, a whole different type of machine learning.
+:::
+
+Instead, we will learn about classification by recognizing handwritten digits. The input (independent variable) is an image of a handwritten digit, stored as a $28 \times 28$ grid of pixel brightness values.
+
+![A handwritten 7 from the MNIST handwritten digits dataset.](../figures/mnist_seven.png){#fig-mnist-seven width="25%" fig-alt="A 28 by 28 pixel grayscale image of a handwritten digit 7: white strokes on a black background, a horizontal bar across the top joined to a slanted stroke down to the bottom left."}
+
+We recognize this digit as a 7 by seeing which pixels the pen touched. The brightness of each pixel is a number, so the input to the neural net is a list of $28 \times 28 = 784$ numbers, just like before. In MATLAB, each image is one row of the input array, with 784 columns.
+
+Instead of outputting a number, the neural net outputs a probability for each category. For example, it might say "there is an 85% chance this is a 7, a 10% chance it's a 1, and a 5% chance it's a 2." We would classify that image as a 7. This would be a big jump to code ourselves, so we will use built-in tools (@sec-fitrnet).
+
+:::: {.callout-tip collapse="true"}
+## Practice: regression vs. classification
+
+Which of the following are classification problems? Select all that apply.
+
+a. Predicting whether a tumor is *malignant* (bad) or *benign* (fine) based on its size and shape.
+b. Predicting a marathon runner's finishing time from their age.
+c. Predicting the CO~2~ concentration in the atmosphere in a particular month.
+d. Predicting whether an email is spam or not spam.
+
+::: {.callout-caution collapse="true"}
+## Answer
+
+Options a and d. Each has two categories. Options b and c predict a number on a continuous scale, so they are regression problems.
+:::
+::::
+
+## Where is the "net," and why "neurons"? {#sec-nn-net}
+
+So far, it's been hard to see why these are called "neural nets." Why are the
+terms called "neurons," and where is the "net"? Watch [this video](https://uw.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=6a428117-c971-43ca-8daf-b40101783d64), from AMATH
+Teaching Associate Lowell Thompson, for an explanation of these ideas. It is a
+good general description of what neurons are and why we call them neural nets.
+
+::: {.callout-warning appearance="simple"}
+- Don't worry too much about the math. You are just trying to get a general understanding of multilayer neural perceptrons.
+- When he says "vector" at the end of the video, it's the same thing as saying "array."
+:::
+
+While you watch, think about how what he says relates to the neural net we built. Here is our network drawn the same way:
+
+![Left: our neural net with $n = 3$ neurons. The input $x$ goes to each neuron with weight $m_k$, each neuron adds its bias $b_k$ and applies $\sigma$, and the output adds the neurons with weights $c_k$ and the bias $A$. Right: a deep neural net, with two hidden layers.](../figures/nn_layers.png){#fig-nn-layers width="100%" fig-alt="Two network diagrams. Left, titled 'Shallow: one hidden layer (our network, n = 3)': an input circle x has arrows labeled m1, m2, m3 to three circles labeled sigma, marked +b1, +b2, +b3, in a column labeled hidden layer. Arrows labeled c1, c2, c3 go from these to an output circle y-hat, marked +A. Right, titled 'Deep: two hidden layers, LayerSizes = [4 3]': the input x has arrows to a column of 4 sigma circles (hidden layer 1). Every one of these has an arrow to every circle in a column of 3 sigma circles (hidden layer 2), and those 3 have arrows to the output y-hat."}
+
+Some connections between the video and our network:
+
+- **Neuron.** Each term $\sigma(m_k x + b_k)$ is one neuron. It takes in the input, and its output is large ("active") or small, depending on the input.
+- **Activation function.** The function $\sigma$ that each neuron applies. We used the sigmoid. Other common choices are ReLU, $\max(0, z)$, and $\tanh$.
+- **Weights.** The numbers that multiply values as they pass along the arrows: $m_k$ on the way into neuron $k$, and $c_k$ on the way out to the output.
+- **Biases.** The numbers added on: $b_k$ in each neuron, and $A$ at the output.
+- **Hidden layer.** The neurons between the input and the output. Our network has one hidden layer with $n$ neurons, so it is called a **shallow** neural net.
+- **Deep neural net.** A network with more than one hidden layer. Each neuron in the next layer takes a weighted sum of *all* the outputs of the layer before it, plus a bias, and applies $\sigma$. The arrows between layers are the "net."
+
+:::: {.callout-tip collapse="true"}
+## Practice: neural net terminology
+
+1. In our hand-built neural net, what plays the role of the *activation function*?
+
+   a. `randn`, initializing the guess for the optimizer.
+   b. The MSE loss function.
+   c. `fminsearch`, minimizing the loss function.
+   d. `sigma(x)`, the sigmoid function.
+   e. `c*sigma(m*x + b)`, the weighted output of an individual neuron.
+   f. $A + \sum_{k=1}^{n} c_k \sigma(m_k x + b_k)$, the weighted sum of the neurons.
+
+2. In our hand-built neural net, what plays the role of the *weights*?
+
+   a. The parameters $m$ and $b$ in $\sigma(mx + b)$.
+   b. The bias term $A$.
+   c. The parameters $c$ for each neuron.
+   d. The output of $\sigma$.
+
+3. Our hand-built neural net is called a *shallow* neural net. What is required to make it a *deep* neural net?
+
+   a. Increasing the number of neurons.
+   b. Using a more advanced activation function.
+   c. Using a better optimizer.
+   d. Adding more hidden layers.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option d.
+2. Option c. The $m_k$ are weights too, but $b$ is a bias, so option a isn't right.
+3. Option d.
+:::
+::::
+
+## Neural nets in MATLAB: `fitrnet` and `fitcnet` {#sec-fitrnet}
+
+::: {.motivation}
+We built a 1-layer neural net from scratch to understand what happens inside. In practice, neural nets are rarely coded from scratch: MATLAB's built-in functions do every step for us, faster, and with as many layers as we want.
+:::
+
+Building deep neural nets, with more than one hidden layer, takes two things that are beyond the scope of this class:
+
+- Partial derivatives (Calculus 3: MATH 126 at UW).
+- Matrix multiplication (linear algebra: AMATH 352 or MATH 208 at UW).
+
+Together, these replace all the `for` loops (in `neural_model` and in the gradient for gradient descent) with matrix multiplication, which is very fast. We could build a multilayer neural net with the code we have now, but it would be slow, and the code would be more complicated.
+
+Instead, we use the **Statistics and Machine Learning (SML) Toolbox**. It does all the steps we coded by hand, faster, using linear algebra. Everything we learned building our 1-layer network helps us understand how it works.
+
+::: {.callout-important appearance="simple"}
+Install the Statistics and Machine Learning Toolbox. To check if you have it, type `help fitcnet` in the Command Window. If you see the help page for the function, it's installed. If MATLAB says the function requires the Statistics and Machine Learning Toolbox, click the link to the toolbox and click "Install," or go to **Home > Add-Ons > Get Add-Ons** and search for it.
+:::
+
+Here are the steps we took to make our neural net, and how the SML Toolbox does each one. In the code below, `X` is an array with one row for each data point and one column for each input, and `y` is a column of the outputs.
+
+### Splitting the data {#sec-cvpartition}
+
+We split the data ourselves by shuffling the indices of the data and keeping some of them for testing (@sec-split-matlab). [`cvpartition`](https://www.mathworks.com/help/stats/cvpartition.html) decides which data points go in each set, and `training(c)` and `test(c)` pull those rows out.
+
+```matlab
+rng(23)  % reproducible split
+% Keep 20% of the data for testing
+c = cvpartition(size(X, 1), "Holdout", 0.2);
+X_train = X(training(c), :);
+y_train = y(training(c));
+X_test = X(test(c), :);
+y_test = y(test(c));
+```
+
+`cvpartition` takes the place of `rand_indices`, `n_train`, `train_id`, and `test_id` in our code. `size(X, 1)` is the number of data points.
+
+### Scaling the data {#sec-standardize}
+
+We z-score scaled the data ourselves with $z = \frac{x - \mu}{\sigma}$ (@sec-z-score). The SML neural-net functions do this for us with the option `"Standardize", true`. They compute ("learn") the mean $\mu$ and standard deviation $\sigma$ of each input from the training data and store them in the model. Every time we use the model on new data, it applies the same scaling automatically. This option scales the inputs `X` only, not the outputs `y`.
+
+### Creating and training the model {#sec-fitrnet-train}
+
+We did this in two steps:
+
+1. Define `neural_model`, choose the number of neurons, and make a random initial guess for the parameters.
+2. Train it by minimizing a loss function with `fminsearch` or gradient descent.
+
+The SML Toolbox does both steps in one function call. Use [`fitrnet`](https://www.mathworks.com/help/stats/fitrnet.html) ("fit a regression neural network") for regression, and [`fitcnet`](https://www.mathworks.com/help/stats/fitcnet.html) ("fit a classification neural network") for classification. They take the same options:
+
+```matlab
+rng(20)  % reproducible initial guess
+model = fitcnet(X_train, y_train, ...
+    "Standardize", true, ...      % z-score inputs
+    "LayerSizes", [10 15], ...    % 2 hidden layers
+    "Activations", "sigmoid", ... % default: "relu"
+    "IterationLimit", 10000);     % max iterations
+```
+
+Most of these options match a step from our code:
+
+- `rng(20)` sets the seed for the random initial guess, like `rng` before `randn` (@sec-randn).
+- `"LayerSizes"` sets the number of hidden layers and the number of neurons in each. `[10 15]` makes 2 hidden layers: the first has 10 neurons and the second has 15. With one number, like `"LayerSizes", 5`, `fitrnet` makes our shallow network with 5 neurons.
+- `"Activations"` is the activation function $\sigma$.
+- `"IterationLimit"` is the maximum number of iterations, like `MaxIter` for `fminsearch`.
+
+Compare these steps to @fig-nn-layers.
+
+::: {.callout-note appearance="simple"}
+These functions don't use `fminsearch` or gradient descent. They use a fancier
+algorithm called
+[**L-BFGS**](https://en.wikipedia.org/wiki/Limited-memory_BFGS), a cousin of
+gradient descent. It also follows the gradient downhill, but it uses its past
+steps to choose better directions and step sizes. It is an example of a
+[*quasi-Newton method*](https://en.wikipedia.org/wiki/Quasi-Newton_method).
+:::
+
+### Making predictions {#sec-nn-predict}
+
+We made predictions by plugging the optimal parameters into `neural_model`. With the SML Toolbox, [`predict`](https://www.mathworks.com/help/stats/regressionneuralnetwork.predict.html) gives the model's output for new inputs, and [`loss`](https://www.mathworks.com/help/stats/regressionneuralnetwork.loss.html) gives the error on the testing data.
+
+```matlab
+y_pred = predict(model, X_test);
+
+% fitrnet model: the testing MSE
+test_MSE = loss(model, X_test, y_test)
+
+% fitcnet model: the fraction it got wrong
+test_frac_wrong = loss(model, X_test, y_test, ...
+    "LossFun", "classiferror")
+```
+
+For a `fitcnet` model, include `"LossFun", "classiferror"` to get the fraction it got wrong. Without it, [`loss`](https://www.mathworks.com/help/stats/classificationneuralnetwork.loss.html) returns a different measure of error.
+
+In class, we use these functions for regression with the wing data and for classifying the (famous) MNIST handwritten digits dataset.
+
+:::: {.callout-tip collapse="true"}
+## Practice: multilayer neural nets in MATLAB
+
+1. A model is defined as `model = fitrnet(..., "LayerSizes", [10, 15], ...)`. How many hidden layers does this model have, and how many neurons are in each?
+
+   a. 10 hidden layers with 15 neurons.
+   b. 15 hidden layers with 10 neurons.
+   c. Two hidden layers: 10 neurons in the first, 15 in the second.
+   d. Two hidden layers: 15 neurons in the first, 10 in the second.
+
+2. You want to build a model that predicts whether a patient has diabetes (yes or no) based on their age and weight. Which SML Toolbox function should you use?
+
+   a. `fitrnet`, because we are predicting a numerical value.
+   b. `fitrnet`, because it is more accurate.
+   c. `fitcnet`, because it is more accurate.
+   d. `fitcnet`, because we are predicting a category.
+   e. Either one will work here.
+   f. None of these: the SML Toolbox can't do this kind of problem.
+
+::: {.callout-caution collapse="true"}
+## Answers
+
+1. Option c.
+2. Option d. The answer is one of two categories, yes or no.
+:::
+::::
+
+::: {.checkpoint}
+{{< var checkpoints.Exam3 >}} covers up through here.
+:::

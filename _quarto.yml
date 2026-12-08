@@ -51,6 +51,7 @@ book:
         - data-science/visualizing-loss.qmd
         - data-science/optimization.qmd
         - data-science/preprocessing.qmd
+        - data-science/neural-networks.qmd
 
   # Reference pages, listed as appendices (Appendix A, B, ...).
   appendices:
@@ -94,3 +95,4 @@ format:
     # the browser's developer console. While you are checking pages, change
     # this to `output: document` to see a visible report on each page.
     axe: true
+    lightbox: auto

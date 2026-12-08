@@ -156,6 +156,9 @@ salary_2025 =
 
 This is \$1,000,409, the same prediction as the unscaled best-fit line (@sec-polyfit).
 
+
+![A diagram for predicting with scaling](../figures/scaling_diagram.png){#fig-scaling-diagram fig-alt="A diagram, or flow chart, showing the process of predicting an output from a given input, using scaling. The goal is to predict an output from an input, and that is represented by an arrow from raw input (x) to predicted raw output (y). Instead of going directly, the arrows show 3 steps. First, scale input to get $z_x$. Then predict the output in the scaled variables, $z_y$, then unscale the data to get to predicted raw output, y."}
+
 ::: {.callout-warning}
 ## Common mistake: mixing up which mean and standard deviation to use
 
@@ -186,6 +189,7 @@ Inputs are scaled with `mu_x` and `std_x`. Outputs are unscaled with `mu_y` and 
 2. Options a and d. They should scale 3000 with the mean and standard deviation of the $x$ data, evaluate the model, then unscale the output with the mean and standard deviation of the $y$ data.
 :::
 ::::
+
 
 ### Scaling and gradient descent {#sec-scaling-gd}
 
@@ -369,6 +373,10 @@ To check a model on unseen data, we pretend we don't know some of the data. We s
 - **Training data:** a random selection of the data (for example, 70%). We train the model on it, by minimizing the loss for the training data only. Up to now, we have used all of the data as training data.
 - **Testing data:** the rest of the data. We apply the trained model to it and calculate the error.
 
+![An example of a split of a large dataset into training and testing data.](../figures/Train_test_split_plot.png){#fig-train-test-big fig-alt="Lift coefficient versus angle of attack (degrees). Hundreds of data points. 70-percent of the data points are shown in light gray and represent the training data set. 30-percent of the data points are shown as white circles with black boundaries and represent the testing data set."}
+
+
+
 Comparing the error on the testing data lets us compare models fairly, and detect overfitting: an overfit model has a low training error but a high testing error.
 
 ### Splitting the data in MATLAB {#sec-split-matlab}
@@ -438,6 +446,7 @@ The degree-4 polynomial interpolates the 5 training points, so its training erro
 2. False. A different split trains the model on different data points, so the parameters change.
 :::
 ::::
+
 
 ## Putting it together: scaling and splitting {#sec-preprocessing-order}
 
