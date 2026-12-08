@@ -4,3 +4,4 @@ There are two tools for visualizing regression by minimizing loss functions.
 
 - [Linear regression visualization tool](../files/loss_explorer_linear.html)
 - [Gaussian regression visualization tool](../files/loss_explorer_gaussian.html)
+- [Neural net regression visualization tool](../files/nn_explorer.html)
