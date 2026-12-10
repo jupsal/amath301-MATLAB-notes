@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Neural Network Explorer</title>
+<script>
+  // Color theme: set before the page draws, so it doesn't flash. Saved choice: 'light', 'dark' or none (follow the system).
+  try { const t = localStorage.getItem('amath301-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #f7f7f5;
@@ -135,11 +139,26 @@
   ul.acts { margin: 4px 0 8px; padding-left: 22px; }
   ul.acts li { margin: 5px 0; }
   ul.acts li math { font-size: 1.12em; }
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { flex: 1 1 auto; }
+  .theme-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; flex: none; }
+  .theme-seg button { border: 0; border-radius: 0; padding: 4px 10px; font: inherit; font-size: 13px; background: var(--btn); color: var(--ink); cursor: pointer; }
+  .theme-seg button + button { border-left: 1px solid var(--border); }
+  .theme-seg button:hover { background: var(--btn-hover); }
+  .theme-seg button[aria-pressed="true"] { background: var(--play); color: var(--play-ink); }
+  .theme-seg button:focus-visible { outline: 2px solid var(--model); outline-offset: -2px; }
 </style>
 </head>
 <body>
 <div class="wrap">
+<div class="topbar">
   <h1>Neural Network Explorer</h1>
+  <div class="theme-seg" role="group" aria-label="Color theme">
+    <button type="button" data-theme-btn="auto" title="Follow your device's setting">Auto</button>
+    <button type="button" data-theme-btn="light">Light</button>
+    <button type="button" data-theme-btn="dark">Dark</button>
+  </div>
+  </div>
   <p class="sub" id="intro"></p>
 
   <div class="grid">
@@ -225,7 +244,7 @@
             <li>Sigmoid (as in class): <math displaystyle="true"><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>z</mi></mrow></msup></mrow></mfrac></math></li>
             <li>ReLU: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mi>z</mi><mo stretchy="false">)</mo></math></li>
             <li>Gaussian: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mi>e</mi><mrow><mo>−</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msup></math></li>
-            <li>Sine: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mi>sin(</mi><mo>⁡</mo><mi>z)</mi></math></li>
+            <li>Sine: <math><mi>σ</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo></math></li>
           </ul>
           <p>Changing the activation function starts the network over. As in class, <math><mi>x</mi></math> and <math><mi>y</mi></math> are z-scores, using the mean and standard deviation of the training data, and the plots convert back to the original units.</p>
         </details>
@@ -257,7 +276,7 @@
             <li>For the sigmoid, this is halfway through the step</li>
             <li>For ReLU, this is the kink (where it starts going up)</li>
             <li>For the Gaussian, this is the top of the bump</li>
-            <li>For sine, this is a a zero crossing</li>
+            <li>For sine, this is a zero crossing</li>
             </ul>
             The dotted line carries that angle up to the network. Drag it left or right to move the neuron (<math><msub><mi>b</mi><mi>k</mi></msub></math>). The <b>diamond</b> sets how steep or narrow the neuron is (<math><msub><mi>m</mi><mi>k</mi></msub></math>): drag it toward the circle or away from it; dragging it past the circle flips the neuron. Up and down changes the height (<math><msub><mi>c</mi><mi>k</mi></msub></math>): on the circle for the sigmoid and Gaussian, on the diamond for ReLU and sine (their circle is at height 0). Dragging stops gradient descent and starts a new loss history. You can also change the numbers directly in the table.</p>
         </details>
@@ -619,8 +638,8 @@
 
   const $ = id => document.getElementById(id);
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches
-    ? document.documentElement.dataset.theme !== 'light' : document.documentElement.dataset.theme === 'dark';
+  const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
   const neuronColor = k => (isDark() ? CONFIG.neuronColorsDark : CONFIG.neuronColors)[k % CONFIG.neuronColors.length];
   const neuronDash = k => CONFIG.neuronDashes[k % CONFIG.neuronDashes.length];
 
@@ -1245,7 +1264,21 @@
   $('showSwitch').addEventListener('change', () => drawNeurons());
   let rt = 0;
   new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => renderAll(), 60); }).observe(document.body);
+
+  // ---------- Light / dark theme ----------
+  // Auto follows the device's setting. The choice is saved and shared by all the explorers.
+  function setThemeButtons() {
+    const t = document.documentElement.dataset.theme || 'auto';
+    document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === t));
+  }
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
+    const t = b.dataset.themeBtn;
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    try { if (t === 'auto') localStorage.removeItem('amath301-theme'); else localStorage.setItem('amath301-theme', t); } catch (e) {}
+    setThemeButtons(); buildTable(); renderAll();
+  }));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { buildTable(); renderAll(); });
+  setThemeButtons();
 
   newStart();
 })();
